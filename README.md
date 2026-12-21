@@ -30,7 +30,7 @@ To build the Windows portable `.exe`:
 npm run build:portable
 ```
 
-The portable executable is output to `release/PulseTune-1.0.0-Portable.exe` (excluded from Git via `.gitignore` — attach it to GitHub Releases rather than committing binaries to source control).
+The portable executable is output to `release/PulseTune-1.1.0-Portable.exe` (excluded from Git via `.gitignore` — attach it to GitHub Releases rather than committing binaries to source control).
 
 ## Developer
 

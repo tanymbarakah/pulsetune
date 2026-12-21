@@ -61,6 +61,7 @@ app.on('window-all-closed', () => {
 ipcMain.handle('system:overview', () => optimizer.getSystemOverview());
 ipcMain.handle('cleanup:scan', () => optimizer.scanCleanupTargets());
 ipcMain.handle('cleanup:run', (_e, ids) => optimizer.runCleanupTargets(ids));
+ipcMain.handle('cleanup:hard', (_e, opts) => optimizer.runHardCleanup(opts));
 ipcMain.handle('tweaks:menuDelay', (_e, ms) => optimizer.applyMenuDelay(ms));
 ipcMain.handle('tweaks:classicMenu', (_e, enable) => optimizer.toggleClassicContextMenu(enable));
 ipcMain.handle('tweaks:timeouts', (_e, opt) => optimizer.applyTimeouts(opt));

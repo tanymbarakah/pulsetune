@@ -76,7 +76,7 @@ export const DeveloperInfoDialog: React.FC<Props> = ({ open, onClose }) => {
               <Typography variant="h6" lineHeight={1.2}>
                 PulseTune
               </Typography>
-              <Chip label="v1.0.0" size="small" color="primary" variant="outlined" />
+              <Chip label="v1.1.0" size="small" color="primary" variant="outlined" />
             </Stack>
             <Typography variant="caption" color="text.secondary">
               Precision Windows Performance & System Maintenance Suite

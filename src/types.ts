@@ -63,7 +63,9 @@ export interface CleanupItem {
   name: string;
   description: string;
   sizeMB: number;
+  lockedMB: number;
   fileCount: number;
+  browserOpen?: boolean;
   defaultSelected: boolean;
   note: string | null;
 }
@@ -71,10 +73,29 @@ export interface CleanupItem {
 export interface CleanupScanResult {
   items: CleanupItem[];
   totalMB: number;
+  inUseMB: number;
+  optionalMB: number;
+  runningBrowsers: string[];
   status: 'optimal' | 'moderate' | 'action_needed';
   statusLabel: string;
   statusMessage: string;
   scannedAt: string;
+}
+
+export interface HardCleanupOptions {
+  closeBrowsers: boolean;
+  includeGradle: boolean;
+  includeWindowsUpdate: boolean;
+}
+
+export interface HardCleanupResult {
+  results: { id: string; name: string; freedMB: number; remainingMB: number }[];
+  totalFreedMB: number;
+  closedBrowsers: string[];
+  ramFreedMB: number;
+  dnsFlushed: boolean;
+  wuOutput: string;
+  timestamp: string;
 }
 
 export interface CleanupRunResult {
@@ -132,6 +153,7 @@ export interface PulseApi {
   getOverview: () => Promise<SystemOverview>;
   scanCleanup: () => Promise<CleanupScanResult>;
   runCleanup: (ids: string[]) => Promise<CleanupRunResult>;
+  runHardCleanup: (opts: HardCleanupOptions) => Promise<HardCleanupResult>;
   applyMenuDelay: (ms: number) => Promise<{ applied: boolean; menuShowDelay: number }>;
   toggleClassicMenu: (enable: boolean) => Promise<{ classicContextMenu: boolean }>;
   applyTimeouts: (optimize: boolean) => Promise<{ optimized: boolean; hungAppTimeout: number; waitToKillAppTimeout: number }>;

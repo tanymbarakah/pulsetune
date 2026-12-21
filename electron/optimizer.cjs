@@ -106,14 +106,79 @@ async function runPowerShellJson(script, timeoutMs = 120000) {
   return JSON.parse(raw);
 }
 
-// Fast native Node recursive directory size & deletion helpers
-function getDirStatsSync(targetPath) {
+// Detect PulseTune's own active portable runtime & active NSIS temp folders so we never report/delete our own running binary
+function isFileLockedSync(filePath) {
+  try {
+    const fd = fs.openSync(filePath, 'r+');
+    fs.closeSync(fd);
+    return false;
+  } catch (err) {
+    if (err && (err.code === 'EBUSY' || err.code === 'EPERM' || err.code === 'EACCES')) {
+      return true;
+    }
+    return false;
+  }
+}
+
+function getOwnAndActiveNsisRoots() {
+  const excluded = new Set();
+  const userTemp = (process.env.TEMP || path.join(os.homedir(), 'AppData', 'Local', 'Temp')).toLowerCase().replace(/[\\\/]+$/, '');
+  const execDir = path.dirname(process.execPath).toLowerCase().replace(/[\\\/]+$/, '');
+
+  // If PulseTune is running from inside %TEMP%, exclude its own top-level extraction directory
+  if (execDir.startsWith(userTemp + '\\')) {
+    const rel = execDir.slice(userTemp.length + 1);
+    const topDir = rel.split('\\')[0];
+    if (topDir) excluded.add(path.join(userTemp, topDir));
+  }
+  excluded.add(execDir);
+
+  // Exclude active NSIS portable stub folders (ns*.tmp where a DLL is actively locked by a running portable EXE)
+  if (fs.existsSync(userTemp)) {
+    try {
+      for (const entry of fs.readdirSync(userTemp, { withFileTypes: true })) {
+        if (entry.isDirectory() && /^ns[a-z0-9]+\.tmp$/i.test(entry.name)) {
+          const full = path.join(userTemp, entry.name);
+          const dllChecks = ['System.dll', 'StdUtils.dll', 'nsis7z.dll', 'app-64.7z'];
+          let activeStub = false;
+          for (const d of dllChecks) {
+            const dp = path.join(full, d);
+            if (fs.existsSync(dp) && isFileLockedSync(dp)) {
+              activeStub = true;
+              break;
+            }
+          }
+          if (activeStub) {
+            excluded.add(full.toLowerCase());
+          }
+        }
+      }
+    } catch {}
+  }
+  return excluded;
+}
+
+function isExcludedPath(fullPath, excludedRoots) {
+  const low = fullPath.toLowerCase().replace(/[\\\/]+$/, '');
+  for (const root of excludedRoots) {
+    if (low === root || low.startsWith(root + '\\')) return true;
+  }
+  return false;
+}
+
+// Fast native Node recursive directory size helper separating Reclaimable vs Locked/In-Use bytes
+function getDirStatsSync(targetPath, opts = {}) {
+  const { excludedRoots = new Set(), checkLocks = false, lockMinBytes = 0 } = opts;
   let bytes = 0;
   let files = 0;
-  if (!fs.existsSync(targetPath)) return { bytes: 0, files: 0 };
+  let lockedBytes = 0;
+  let lockedFiles = 0;
+
+  if (!fs.existsSync(targetPath)) return { bytes: 0, files: 0, lockedBytes: 0, lockedFiles: 0 };
   const stack = [targetPath];
   while (stack.length > 0) {
     const current = stack.pop();
+    if (isExcludedPath(current, excludedRoots)) continue;
     let entries;
     try {
       entries = fs.readdirSync(current, { withFileTypes: true });
@@ -123,35 +188,76 @@ function getDirStatsSync(targetPath) {
     for (const entry of entries) {
       const full = path.join(current, entry.name);
       if (entry.isSymbolicLink()) continue;
+      if (isExcludedPath(full, excludedRoots)) continue;
       if (entry.isDirectory()) {
         stack.push(full);
       } else if (entry.isFile()) {
         try {
           const st = fs.statSync(full);
-          bytes += st.size;
-          files += 1;
+          if (checkLocks && st.size >= lockMinBytes && isFileLockedSync(full)) {
+            lockedBytes += st.size;
+            lockedFiles += 1;
+          } else {
+            bytes += st.size;
+            files += 1;
+          }
         } catch {}
       }
     }
   }
-  return { bytes, files };
+  return { bytes, files, lockedBytes, lockedFiles };
 }
 
-function clearDirContentsSync(targetPath) {
+// Recursive per-file deleter: never aborts an entire folder when 1 single file is locked
+function clearDirContentsSync(targetPath, opts = {}) {
+  const { excludedRoots = new Set() } = opts;
   if (!fs.existsSync(targetPath)) return;
-  let entries;
-  try {
-    entries = fs.readdirSync(targetPath, { withFileTypes: true });
-  } catch {
-    return;
-  }
-  for (const entry of entries) {
-    const full = path.join(targetPath, entry.name);
+
+  const walkAndDelete = (dirPath, isRoot) => {
+    if (isExcludedPath(dirPath, excludedRoots)) return;
+    let entries;
     try {
-      fs.rmSync(full, { recursive: true, force: true });
+      entries = fs.readdirSync(dirPath, { withFileTypes: true });
     } catch {
-      // Skip locked/in-use files safely
+      return;
     }
+    for (const entry of entries) {
+      const full = path.join(dirPath, entry.name);
+      if (isExcludedPath(full, excludedRoots)) continue;
+      if (entry.isSymbolicLink()) {
+        try { fs.unlinkSync(full); } catch {}
+        continue;
+      }
+      if (entry.isDirectory()) {
+        walkAndDelete(full, false);
+        try { fs.rmdirSync(full); } catch {}
+      } else {
+        try {
+          try { fs.chmodSync(full, 0o666); } catch {}
+          fs.unlinkSync(full);
+        } catch {
+          // Skip actively locked file safely without aborting sibling files
+        }
+      }
+    }
+    if (!isRoot) {
+      try { fs.rmdirSync(dirPath); } catch {}
+    }
+  };
+
+  walkAndDelete(targetPath, true);
+}
+
+async function getRunningBrowserNames() {
+  try {
+    const res = await runPowerShellJson(`
+      $names = @(Get-Process chrome, msedge, firefox, brave, opera -ErrorAction SilentlyContinue | Select-Object -ExpandProperty ProcessName -Unique)
+      @{ running = $names } | ConvertTo-Json -Compress
+    `, 10000);
+    const arr = Array.isArray(res.running) ? res.running : res.running ? [res.running] : [];
+    return new Set(arr.map((s) => String(s).toLowerCase()));
+  } catch {
+    return new Set();
   }
 }
 
@@ -378,13 +484,33 @@ async function getRecycleBinStats() {
 
 async function scanCleanupTargets() {
   const defs = buildCleanupDefinitions();
-  const rbStats = await getRecycleBinStats();
+  const excludedRoots = getOwnAndActiveNsisRoots();
+  const [rbStats, runningBrowsers] = await Promise.all([
+    getRecycleBinStats(),
+    getRunningBrowserNames()
+  ]);
+
+  const browserProcMap = {
+    firefox_cache: 'firefox',
+    edge_cache: 'msedge',
+    brave_cache: 'brave',
+    opera_cache: 'opera',
+    chrome_cache: 'chrome'
+  };
+
   const items = [];
-  let totalBytes = 0;
+  let safeReclaimableBytes = 0;
+  let inUseBytes = 0;
+  let optionalBytes = 0;
 
   for (const def of defs) {
     let bytes = 0;
     let files = 0;
+    let lockedBytes = 0;
+    let lockedFiles = 0;
+    const browserProc = browserProcMap[def.id];
+    const browserOpen = Boolean(browserProc && runningBrowsers.has(browserProc));
+
     if (def.special === 'recycle_bin') {
       bytes = rbStats.bytes;
       files = rbStats.files;
@@ -393,50 +519,83 @@ async function scanCleanupTargets() {
         try {
           for (const f of fs.readdirSync(def.globDir)) {
             if (f.toLowerCase().startsWith(def.globPrefix) && f.toLowerCase().endsWith('.db')) {
-              const st = fs.statSync(path.join(def.globDir, f));
-              bytes += st.size;
-              files += 1;
+              const full = path.join(def.globDir, f);
+              const st = fs.statSync(full);
+              if (isFileLockedSync(full)) {
+                lockedBytes += st.size;
+                lockedFiles += 1;
+              } else {
+                bytes += st.size;
+                files += 1;
+              }
             }
           }
         } catch {}
       }
     } else {
+      const shouldCheckLocks = def.category === 'System' || def.id === 'leftover_updaters' || browserOpen;
+      const lockMinBytes = def.category === 'Browsers' ? 16384 : 0;
       for (const p of def.paths) {
-        const st = getDirStatsSync(p);
+        const st = getDirStatsSync(p, {
+          excludedRoots,
+          checkLocks: shouldCheckLocks,
+          lockMinBytes
+        });
         bytes += st.bytes;
         files += st.files;
+        lockedBytes += st.lockedBytes;
+        lockedFiles += st.lockedFiles;
       }
     }
-    totalBytes += bytes;
+
+    if (def.defaultSelected) {
+      safeReclaimableBytes += bytes;
+    } else {
+      optionalBytes += bytes;
+    }
+    inUseBytes += lockedBytes;
+
     items.push({
       id: def.id,
       category: def.category,
       name: def.name,
       description: def.description,
       sizeMB: Number((bytes / (1024 * 1024)).toFixed(2)),
+      lockedMB: Number((lockedBytes / (1024 * 1024)).toFixed(2)),
       fileCount: files,
+      browserOpen,
       defaultSelected: def.defaultSelected,
       note: def.note || null
     });
   }
 
-  const totalMB = Number((totalBytes / (1024 * 1024)).toFixed(2));
+  const totalMB = Number((safeReclaimableBytes / (1024 * 1024)).toFixed(2));
+  const inUseMB = Number((inUseBytes / (1024 * 1024)).toFixed(2));
+  const optionalMB = Number((optionalBytes / (1024 * 1024)).toFixed(2));
+
   let status = 'optimal';
   let statusLabel = 'System Clean & Optimal';
-  let statusMessage = 'No urgent cleanup needed right now.';
-  if (totalMB >= 500) {
+  let statusMessage =
+    inUseMB >= 10
+      ? `No safe cleanup needed. ${inUseMB.toFixed(1)} MB is currently in use by open apps/browsers (use Hard Cleanup to close browsers & force clean).`
+      : 'No cleanup needed right now. Your drives and caches are clean.';
+
+  if (totalMB >= 250) {
     status = 'action_needed';
     statusLabel = 'Cleanup Recommended';
-    statusMessage = `${(totalMB / 1024).toFixed(2)} GB of temporary & cache files can be safely freed.`;
-  } else if (totalMB >= 100) {
+    statusMessage = `${totalMB >= 1024 ? (totalMB / 1024).toFixed(2) + ' GB' : totalMB.toFixed(1) + ' MB'} of unlocked temporary & cache files can be safely freed.`;
+  } else if (totalMB >= 50) {
     status = 'moderate';
     statusLabel = 'Light Cleanup Available';
-    statusMessage = `${totalMB.toFixed(1)} MB of cache files found across your system.`;
+    statusMessage = `${totalMB.toFixed(1)} MB of safe cache files can be cleaned.`;
   }
 
   return {
     items,
     totalMB,
+    inUseMB,
+    optionalMB,
+    runningBrowsers: Array.from(runningBrowsers),
     status,
     statusLabel,
     statusMessage,
@@ -446,6 +605,7 @@ async function scanCleanupTargets() {
 
 async function runCleanupTargets(targetIds) {
   const defs = buildCleanupDefinitions();
+  const excludedRoots = getOwnAndActiveNsisRoots();
   const idSet = new Set(targetIds);
   const results = [];
   let totalFreedBytes = 0;
@@ -476,7 +636,7 @@ async function runCleanupTargets(targetIds) {
           if (f.toLowerCase().startsWith(def.globPrefix) && f.toLowerCase().endsWith('.db')) {
             const full = path.join(def.globDir, f);
             try { before += fs.statSync(full).size; } catch {}
-            try { fs.rmSync(full, { force: true }); } catch {}
+            try { fs.chmodSync(full, 0o666); fs.unlinkSync(full); } catch {}
             try { after += fs.statSync(full).size; } catch {}
           }
         }
@@ -495,13 +655,13 @@ async function runCleanupTargets(targetIds) {
     let before = 0;
     let after = 0;
     for (const p of def.paths) {
-      before += getDirStatsSync(p).bytes;
-      clearDirContentsSync(p);
+      before += getDirStatsSync(p, { excludedRoots }).bytes;
+      clearDirContentsSync(p, { excludedRoots });
       // Remove empty leftover F:\msdownld.tmp itself
       if (p.toLowerCase().endsWith('msdownld.tmp')) {
         try { fs.rmSync(p, { recursive: true, force: true }); } catch {}
       }
-      after += getDirStatsSync(p).bytes;
+      after += getDirStatsSync(p, { excludedRoots }).bytes;
     }
     const freed = Math.max(0, before - after);
     totalFreedBytes += freed;
@@ -516,6 +676,62 @@ async function runCleanupTargets(targetIds) {
   return {
     results,
     totalFreedMB: Number((totalFreedBytes / (1024 * 1024)).toFixed(2)),
+    timestamp: new Date().toISOString()
+  };
+}
+
+async function runHardCleanup(opts = {}) {
+  const { closeBrowsers = true, includeGradle = false, includeWindowsUpdate = false } = opts;
+  let closedBrowsers = [];
+
+  // 1. Close running browsers cleanly so 100% of locked browser caches release
+  if (closeBrowsers) {
+    try {
+      const running = await getRunningBrowserNames();
+      if (running.size > 0) {
+        closedBrowsers = Array.from(running);
+        await runPowerShell(
+          'Get-Process chrome, msedge, firefox, brave, opera -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue; Start-Sleep -Milliseconds 1200',
+          20000
+        );
+      }
+    } catch {}
+  }
+
+  // 2. Clean all safe targets + optional Gradle cache using recursive per-file deleter
+  const defs = buildCleanupDefinitions();
+  const targetIds = defs
+    .filter((d) => d.defaultSelected || (includeGradle && d.id === 'gradle_cache'))
+    .map((d) => d.id);
+
+  const cleanRes = await runCleanupTargets(targetIds);
+
+  // 3. RAM Working-Set Clean
+  let ramFreedMB = 0;
+  try {
+    const ramRes = await cleanRam();
+    ramFreedMB = ramRes.freedMB || 0;
+  } catch {}
+
+  // 4. Admin-level extras if elevated (DNS flush + optional Windows Update download cache)
+  let dnsFlushed = false;
+  let wuOutput = '';
+  try {
+    const dns = await runAdminMaintenance('flush_dns');
+    dnsFlushed = Boolean(dns.ok);
+    if (includeWindowsUpdate && !dns.requiresAdmin) {
+      const wu = await runAdminMaintenance('wu_cache');
+      wuOutput = wu.output || '';
+    }
+  } catch {}
+
+  return {
+    results: cleanRes.results,
+    totalFreedMB: cleanRes.totalFreedMB,
+    closedBrowsers,
+    ramFreedMB,
+    dnsFlushed,
+    wuOutput,
     timestamp: new Date().toISOString()
   };
 }
@@ -1089,6 +1305,7 @@ module.exports = {
   getSystemOverview,
   scanCleanupTargets,
   runCleanupTargets,
+  runHardCleanup,
   applyMenuDelay,
   toggleClassicContextMenu,
   applyTimeouts,

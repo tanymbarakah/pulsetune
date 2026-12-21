@@ -39,6 +39,7 @@ import {
 import { buildPulseTheme } from './theme';
 import {
   CleanupScanResult,
+  HardCleanupOptions,
   HistoryEntry,
   LargeJunkFile,
   StartupItem,
@@ -47,6 +48,7 @@ import {
   ThemeMode
 } from './types';
 import { DeveloperInfoDialog, PulseTuneLogo } from './components/DeveloperInfoDialog';
+import { HardCleanupDialog } from './components/HardCleanupDialog';
 import { DashboardTab } from './components/DashboardTab';
 import { CleanupTab } from './components/CleanupTab';
 import { ParametersTab } from './components/ParametersTab';
@@ -83,6 +85,7 @@ export default function App() {
     window.matchMedia?.('(prefers-color-scheme: dark)').matches ?? true
   );
   const [infoOpen, setInfoOpen] = useState(false);
+  const [hardCleanOpen, setHardCleanOpen] = useState(false);
 
   const [overview, setOverview] = useState<SystemOverview | null>(null);
   const [scan, setScan] = useState<CleanupScanResult | null>(null);
@@ -306,6 +309,34 @@ export default function App() {
     handleCleanIds(safeIds, 'Quick Safe System & Browser Cleanup');
   };
 
+  const handleHardCleanup = async (opts: HardCleanupOptions) => {
+    setBusyAction('hard_clean');
+    try {
+      const res = await window.pulseApi.runHardCleanup(opts);
+      const extras = [
+        res.closedBrowsers.length ? `Closed browsers: ${res.closedBrowsers.join(', ')}` : '',
+        res.ramFreedMB > 0 ? `RAM freed: +${res.ramFreedMB} MB` : '',
+        res.dnsFlushed ? 'DNS flushed' : '',
+        res.wuOutput ? 'Windows Update cache cleaned' : ''
+      ].filter(Boolean).join(' • ');
+      addHistory(
+        'Cleanup',
+        'Hard Cleanup (Deep Force Clean)',
+        `Permanently freed ${res.totalFreedMB} MB across ${res.results.length} targets.${extras ? ' ' + extras : ''}`,
+        res.totalFreedMB
+      );
+      notify(
+        `Hard Cleanup complete: Freed ${res.totalFreedMB} MB storage${res.ramFreedMB > 0 ? ` + ${res.ramFreedMB} MB RAM` : ''}`,
+        'success'
+      );
+      await Promise.all([runScanCleanup(), refreshOverview(), runScanTasks()]);
+    } catch (err: unknown) {
+      notify(`Hard Cleanup failed: ${(err as Error).message}`, 'error');
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
   const handleCleanRam = async () => {
     setBusyAction('ram');
     try {
@@ -506,7 +537,7 @@ export default function App() {
       format === 'json'
         ? JSON.stringify(
             {
-              application: 'PulseTune v1.0.0',
+              application: 'PulseTune v1.1.0',
               developer: 'Tanym Barakah — NIHAR TECHNOLOGIES',
               exportedAt: new Date().toISOString(),
               system: overview,
@@ -517,7 +548,7 @@ export default function App() {
           )
         : [
             '====================================================',
-            'PulseTune v1.0.0 — System Optimization Report',
+            'PulseTune v1.1.0 — System Optimization Report',
             'Developer: Tanym Barakah | NIHAR TECHNOLOGIES',
             `Exported: ${new Date().toLocaleString()}`,
             '====================================================',
@@ -702,6 +733,7 @@ export default function App() {
                 onRefresh={refreshOverview}
                 onQuickScan={runScanCleanup}
                 onQuickSafeClean={handleQuickSafeClean}
+                onOpenHardCleanup={() => setHardCleanOpen(true)}
                 onCleanRam={handleCleanRam}
                 onOptimizeDrive={(letter, mediaType) => {
                   setActiveTab('admin');
@@ -734,6 +766,7 @@ export default function App() {
                 onChangeAutoBrowserInterval={setAutoBrowserIntervalMin}
                 onScan={runScanCleanup}
                 onCleanIds={handleCleanIds}
+                onOpenHardCleanup={() => setHardCleanOpen(true)}
               />
             )}
 
@@ -836,6 +869,16 @@ export default function App() {
       </Box>
 
       <DeveloperInfoDialog open={infoOpen} onClose={() => setInfoOpen(false)} />
+
+      <HardCleanupDialog
+        open={hardCleanOpen}
+        isAdmin={Boolean(overview?.isAdmin)}
+        runningBrowsers={scan?.runningBrowsers || []}
+        inUseMB={scan?.inUseMB || 0}
+        optionalMB={scan?.optionalMB || 0}
+        onClose={() => setHardCleanOpen(false)}
+        onConfirm={handleHardCleanup}
+      />
 
       <Snackbar
         open={toast.open}

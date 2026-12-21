@@ -4,6 +4,7 @@ contextBridge.exposeInMainWorld('pulseApi', {
   getOverview: () => ipcRenderer.invoke('system:overview'),
   scanCleanup: () => ipcRenderer.invoke('cleanup:scan'),
   runCleanup: (ids) => ipcRenderer.invoke('cleanup:run', ids),
+  runHardCleanup: (opts) => ipcRenderer.invoke('cleanup:hard', opts),
   applyMenuDelay: (ms) => ipcRenderer.invoke('tweaks:menuDelay', ms),
   toggleClassicMenu: (enable) => ipcRenderer.invoke('tweaks:classicMenu', enable),
   applyTimeouts: (optimize) => ipcRenderer.invoke('tweaks:timeouts', optimize),

@@ -23,7 +23,8 @@ import {
   Code2,
   Timer,
   CheckCircle2,
-  ShieldCheck
+  ShieldCheck,
+  Flame
 } from 'lucide-react';
 import { CleanupScanResult } from '../types';
 
@@ -38,6 +39,7 @@ interface Props {
   onChangeAutoBrowserInterval: (minutes: number) => void;
   onScan: () => void;
   onCleanIds: (ids: string[], label: string) => void;
+  onOpenHardCleanup: () => void;
 }
 
 function formatMB(mb: number): string {
@@ -55,7 +57,8 @@ export const CleanupTab: React.FC<Props> = ({
   onToggleAutoBrowserClean,
   onChangeAutoBrowserInterval,
   onScan,
-  onCleanIds
+  onCleanIds,
+  onOpenHardCleanup
 }) => {
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
 
@@ -121,7 +124,7 @@ export const CleanupTab: React.FC<Props> = ({
                 Clean every category individually or run a batch permanent cleanup. Personal files are never touched.
               </Typography>
             </Box>
-            <Stack direction="row" spacing={1.25}>
+            <Stack direction="row" spacing={1.25} flexWrap="wrap" useFlexGap>
               <Button
                 variant="outlined"
                 startIcon={<RefreshCw size={16} />}
@@ -138,6 +141,15 @@ export const CleanupTab: React.FC<Props> = ({
                 onClick={() => onCleanIds(selectedIds, `Selected Cleanup (${selectedIds.length} items)`)}
               >
                 Clean Selected ({formatMB(selectedMB)})
+              </Button>
+              <Button
+                variant="contained"
+                color="error"
+                startIcon={<Flame size={16} />}
+                disabled={busyAction !== null}
+                onClick={onOpenHardCleanup}
+              >
+                Hard Cleanup
               </Button>
             </Stack>
           </Stack>
@@ -308,7 +320,13 @@ export const CleanupTab: React.FC<Props> = ({
                         </Box>
                       </Stack>
 
-                      <Stack direction="row" spacing={1.5} alignItems="center" sx={{ pl: { xs: 4.5, sm: 0 } }}>
+                      <Stack direction="row" spacing={1} alignItems="center" sx={{ pl: { xs: 4.5, sm: 0 } }} flexWrap="wrap" useFlexGap>
+                        {item.browserOpen && (
+                          <Chip size="small" color="warning" variant="outlined" label="Browser Open" sx={{ height: 22 }} />
+                        )}
+                        {item.lockedMB >= 1 && (
+                          <Chip size="small" variant="outlined" label={`${formatMB(item.lockedMB)} locked`} sx={{ height: 22 }} />
+                        )}
                         <Chip
                           size="small"
                           label={formatMB(item.sizeMB)}

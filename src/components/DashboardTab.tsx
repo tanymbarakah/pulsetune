@@ -26,7 +26,8 @@ import {
   CheckCircle2,
   Wrench,
   Clock,
-  Globe
+  Globe,
+  Flame
 } from 'lucide-react';
 import { CleanupScanResult, SystemOverview } from '../types';
 
@@ -41,6 +42,7 @@ interface Props {
   onRefresh: () => void;
   onQuickScan: () => void;
   onQuickSafeClean: () => void;
+  onOpenHardCleanup: () => void;
   onCleanRam: () => void;
   onOptimizeDrive: (letter: string, mediaType: string) => void;
   onGoToTab: (tab: string) => void;
@@ -62,6 +64,7 @@ export const DashboardTab: React.FC<Props> = ({
   onRefresh,
   onQuickScan,
   onQuickSafeClean,
+  onOpenHardCleanup,
   onCleanRam,
   onOptimizeDrive,
   onGoToTab
@@ -140,6 +143,14 @@ export const DashboardTab: React.FC<Props> = ({
                       }
                     />
                   )}
+                  {scan && scan.inUseMB >= 5 && (
+                    <Chip
+                      size="small"
+                      variant="outlined"
+                      color="default"
+                      label={`${formatMB(scan.inUseMB)} In Use by Open Apps`}
+                    />
+                  )}
                 </Stack>
                 <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
                   {scan
@@ -184,7 +195,7 @@ export const DashboardTab: React.FC<Props> = ({
               </Box>
             </Stack>
 
-            <Stack direction="row" spacing={1.25} flexShrink={0}>
+            <Stack direction="row" spacing={1.25} flexShrink={0} flexWrap="wrap" useFlexGap>
               <Button
                 variant="outlined"
                 startIcon={<RefreshCw size={16} />}
@@ -202,7 +213,16 @@ export const DashboardTab: React.FC<Props> = ({
                 onClick={onQuickSafeClean}
                 disabled={busyAction !== null || !scan || scan.totalMB < 0.1}
               >
-                {busyAction === 'quick_clean' ? 'Cleaning...' : 'Run Safe Cleanup'}
+                {busyAction === 'quick_clean' ? 'Cleaning...' : 'Safe Cleanup'}
+              </Button>
+              <Button
+                variant="contained"
+                color="error"
+                startIcon={<Flame size={16} />}
+                onClick={onOpenHardCleanup}
+                disabled={busyAction !== null}
+              >
+                {busyAction === 'hard_clean' ? 'Deep Cleaning...' : 'Hard Cleanup'}
               </Button>
             </Stack>
           </Stack>
