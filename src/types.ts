@@ -1,0 +1,161 @@
+export type ThemeMode = 'system' | 'light' | 'dark';
+
+export interface DriveInfo {
+  letter: string;
+  totalGB: number;
+  usedGB: number;
+  freeGB: number;
+  usedPercent: number;
+  mediaType: string;
+  healthStatus: string;
+  model: string;
+}
+
+export interface TempReading {
+  label: string;
+  celsius: number;
+  source: string;
+}
+
+export interface PowerPlanItem {
+  guid: string;
+  name: string;
+  active: boolean;
+}
+
+export interface SystemOverview {
+  isAdmin: boolean;
+  hostname: string;
+  osCaption: string;
+  osVersion: string;
+  uptime: string;
+  cpuName: string;
+  cpuCores: number;
+  cpuThreads: number;
+  cpuLoad: number;
+  ramTotalGB: number;
+  ramUsedGB: number;
+  ramFreeGB: number;
+  ramPercent: number;
+  drives: DriveInfo[];
+  temperatures: TempReading[];
+  powerPlan: {
+    activeGuid: string;
+    activeName: string;
+    plans: PowerPlanItem[];
+  };
+  tweaks: {
+    menuShowDelay: number;
+    classicContextMenu: boolean;
+    hungAppTimeout: number;
+    waitToKillAppTimeout: number;
+    lowLevelHooksTimeout: number;
+    timeoutsOptimized: boolean;
+    tipsDisabled: boolean;
+    visualFxSetting: number;
+    smoothAnimationsProtected: boolean;
+  };
+}
+
+export interface CleanupItem {
+  id: string;
+  category: 'System' | 'Browsers' | 'Developer';
+  name: string;
+  description: string;
+  sizeMB: number;
+  fileCount: number;
+  defaultSelected: boolean;
+  note: string | null;
+}
+
+export interface CleanupScanResult {
+  items: CleanupItem[];
+  totalMB: number;
+  status: 'optimal' | 'moderate' | 'action_needed';
+  statusLabel: string;
+  statusMessage: string;
+  scannedAt: string;
+}
+
+export interface CleanupRunResult {
+  results: { id: string; name: string; freedMB: number; remainingMB: number }[];
+  totalFreedMB: number;
+  timestamp: string;
+}
+
+export interface ProcessItem {
+  pid: number;
+  name: string;
+  ramMB: number;
+  cpuSec: number;
+  title: string;
+  reason?: string;
+  whitelisted?: boolean;
+  isTarget?: boolean;
+}
+
+export interface TaskScanResult {
+  unnecessary: ProcessItem[];
+  userRunning: ProcessItem[];
+  defaultTargets: string[];
+  protectedCount: number;
+}
+
+export interface StartupItem {
+  name: string;
+  command: string;
+  scope: 'HKCU' | 'HKLM';
+  enabled: boolean;
+  requiresAdmin: boolean;
+}
+
+export interface LargeJunkFile {
+  path: string;
+  name: string;
+  drive: string;
+  ext: string;
+  category: 'Installer' | 'Log/Temp';
+  sizeMB: number;
+  modified: string;
+}
+
+export interface HistoryEntry {
+  id: string;
+  timestamp: string;
+  category: 'Cleanup' | 'Parameter' | 'Task Killer' | 'RAM Boost' | 'Startup' | 'Large Files' | 'Admin';
+  title: string;
+  details: string;
+  freedMB?: number;
+}
+
+export interface PulseApi {
+  getOverview: () => Promise<SystemOverview>;
+  scanCleanup: () => Promise<CleanupScanResult>;
+  runCleanup: (ids: string[]) => Promise<CleanupRunResult>;
+  applyMenuDelay: (ms: number) => Promise<{ applied: boolean; menuShowDelay: number }>;
+  toggleClassicMenu: (enable: boolean) => Promise<{ classicContextMenu: boolean }>;
+  applyTimeouts: (optimize: boolean) => Promise<{ optimized: boolean; hungAppTimeout: number; waitToKillAppTimeout: number }>;
+  toggleTipsAds: (disable: boolean) => Promise<{ tipsDisabled: boolean }>;
+  setPowerPlan: (guid: string) => Promise<{ activeGuid: string }>;
+  resetAllTweaks: () => Promise<{ reset: boolean }>;
+  cleanRam: () => Promise<{ freeBeforeMB: number; freeAfterMB: number; freedMB: number; processesTrimmed: number }>;
+  scanTasks: (customTargets: string[], whitelist: string[]) => Promise<TaskScanResult>;
+  killTasks: (pids: number[], whitelist: string[]) => Promise<{ killedCount: number; freedMB: number; skipped: string[] }>;
+  listStartup: () => Promise<{ items: StartupItem[] }>;
+  toggleStartup: (name: string, scope: 'HKCU' | 'HKLM', enable: boolean) => Promise<{ ok: boolean; enabled?: boolean; error?: string; requiresAdmin?: boolean }>;
+  scanLargeJunk: (drives: string[], minSizeMB: number) => Promise<{ files: LargeJunkFile[]; totalMB: number }>;
+  deleteSelectedFiles: (paths: string[]) => Promise<{ deletedCount: number; freedMB: number; failed: { path: string; reason: string }[] }>;
+  runAdminAction: (action: string, payload?: Record<string, unknown>) => Promise<{ ok: boolean; requiresAdmin?: boolean; output: string }>;
+  getTheme: () => Promise<{ shouldUseDarkColors: boolean; themeSource: ThemeMode }>;
+  setTheme: (mode: ThemeMode) => Promise<{ shouldUseDarkColors: boolean; themeSource: ThemeMode }>;
+  onSystemThemeUpdated: (cb: (data: { shouldUseDarkColors: boolean; themeSource: ThemeMode }) => void) => () => void;
+  openExternal: (url: string) => Promise<{ ok: boolean }>;
+  exportReport: (format: 'txt' | 'json', content: string) => Promise<{ canceled: boolean; filePath?: string }>;
+  relaunchAdmin: () => Promise<{ ok: boolean; error?: string }>;
+}
+
+declare global {
+  interface Window {
+    pulseApi: PulseApi;
+  }
+}

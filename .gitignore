@@ -1,0 +1,33 @@
+# Dependencies
+node_modules/
+
+# Build & Release Outputs (NEVER commit compiled binaries to Git — upload EXEs to GitHub Releases instead)
+dist/
+release/
+out/
+build/*.exe
+*.exe
+*.msi
+*.appx
+*.zip
+*.7z
+
+# Certificates, Private Keys & Secrets (NEVER commit certificates or keys to Git)
+*.cer
+*.crt
+*.pfx
+*.p12
+*.key
+*.pem
+*.jks
+*.keystore
+.env
+.env.*
+
+# Logs & Editor Temp
+npm-debug.log*
+yarn-debug.log*
+*.log
+.DS_Store
+Thumbs.db
+*.tmp
