@@ -3,6 +3,7 @@ const path = require('path');
 const fs = require('fs');
 const optimizer = require('./optimizer.cjs');
 const updater = require('./updater.cjs');
+const uninstaller = require('./uninstaller.cjs');
 
 // Required on Windows so native desktop Toast Notifications display "PulseTune" cleanly
 app.setAppUserModelId('com.nihartechnologies.pulsetune');
@@ -118,6 +119,12 @@ ipcMain.handle('startup:toggle', (_e, args) => optimizer.toggleStartupItem(args.
 ipcMain.handle('largefiles:scan', (_e, args) => optimizer.scanLargeJunk(args?.drives || ['C'], args?.minSizeMB || 50));
 ipcMain.handle('largefiles:delete', (_e, paths) => optimizer.deleteSelectedFiles(paths));
 ipcMain.handle('admin:action', (_e, args) => optimizer.runAdminMaintenance(args.action, args.payload));
+
+// Deep App Uninstaller IPC Handlers
+ipcMain.handle('uninstaller:list', () => uninstaller.listInstalledApps());
+ipcMain.handle('uninstaller:runStandard', (_e, appItem) => uninstaller.runStandardUninstaller(appItem));
+ipcMain.handle('uninstaller:scanLeftovers', (_e, appItem) => uninstaller.scanAppLeftovers(appItem));
+ipcMain.handle('uninstaller:purgeLeftovers', (_e, payload) => uninstaller.purgeAppLeftovers(payload));
 
 // Updater IPC Handlers
 ipcMain.handle('updater:check', async () => {

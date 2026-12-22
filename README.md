@@ -15,6 +15,8 @@ Built with **Electron**, **React**, **Material UI**, and **Lucide Icons**, Pulse
 - **Startup Manager**: Inspect and toggle Windows startup items cleanly.
 - **Large Junk & Old Installer Finder**: Scans drives for oversized installers, logs, and temp files with explicit user selection before deletion.
 - **Admin Maintenance & Safety**: One-click UAC elevation for DNS flush, Windows Update cache cleanup, SSD TRIM / HDD Defrag, DISM & SFC integrity repair, and System Restore Point creation, plus 1-click Undo/Reset for registry tweaks.
+- **Pro Deep App Uninstaller**: Lists installed 64-bit, 32-bit, and user applications, runs their official uninstaller, then deeply scans and permanently purges leftover installation folders, AppData/ProgramData files, Start Menu/Desktop shortcuts, startup entries, and Windows Registry settings (with built-in system protection guardrails).
+- **Desktop Auto-Update Notifier & In-App Updater**: Checks GitHub Releases automatically, fires native Windows Desktop Toast Notifications, verifies SHA-256 checksums, and installs updates in one click.
 - **Optimization History & Report Export**: Tracks every action and exports clean `.txt` or `.json` reports.
 
 ## Development
@@ -30,7 +32,7 @@ To build both the Windows Portable `.exe` and `.msi` Installer:
 npm run build:all
 ```
 
-The release artifacts are output to `release/PulseTune-1.3.0-Portable.exe` and `release/PulseTune-1.3.0-Setup.msi` (excluded from Git via `.gitignore` — attach them to GitHub Releases rather than committing binaries to source control).
+The release artifacts are output to `release/PulseTune-1.4.0-Portable.exe` and `release/PulseTune-1.4.0-Setup.msi` (excluded from Git via `.gitignore` — attach them to GitHub Releases rather than committing binaries to source control).
 
 ## Developer
 

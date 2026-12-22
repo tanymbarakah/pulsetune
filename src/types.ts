@@ -143,7 +143,7 @@ export interface LargeJunkFile {
 export interface HistoryEntry {
   id: string;
   timestamp: string;
-  category: 'Cleanup' | 'Parameter' | 'Task Killer' | 'RAM Boost' | 'Startup' | 'Large Files' | 'Admin';
+  category: 'Cleanup' | 'Parameter' | 'Task Killer' | 'RAM Boost' | 'Startup' | 'Large Files' | 'Admin' | 'Uninstaller';
   title: string;
   details: string;
   freedMB?: number;
@@ -180,6 +180,56 @@ export interface UpdateProgress {
   totalMB: number;
 }
 
+export interface InstalledApp {
+  id: string;
+  name: string;
+  version: string;
+  publisher: string;
+  installDate: string;
+  installLocation: string;
+  sizeMB: number;
+  uninstallString: string;
+  quietUninstallString: string;
+  scope: string;
+  registryKey: string;
+  isProtected: boolean;
+}
+
+export interface LeftoverFileItem {
+  id: string;
+  path: string;
+  category: string;
+  sizeMB: number;
+  fileCount: number;
+  selectedByDefault: boolean;
+}
+
+export interface LeftoverRegistryItem {
+  id: string;
+  path: string;
+  valueName: string;
+  category: string;
+  kind: 'key' | 'value';
+  selectedByDefault: boolean;
+}
+
+export interface AppLeftoverScan {
+  appName: string;
+  files: LeftoverFileItem[];
+  registry: LeftoverRegistryItem[];
+  totalSizeMB: number;
+  scannedAt: string;
+}
+
+export interface AppPurgeResult {
+  filesRemovedCount: number;
+  freedMB: number;
+  registryRemovedCount: number;
+  restorePointCreated: boolean;
+  failed: { item: string; reason: string }[];
+  timestamp: string;
+}
+
 export interface PulseApi {
   getOverview: () => Promise<SystemOverview>;
   scanCleanup: () => Promise<CleanupScanResult>;
@@ -199,6 +249,14 @@ export interface PulseApi {
   scanLargeJunk: (drives: string[], minSizeMB: number) => Promise<{ files: LargeJunkFile[]; totalMB: number }>;
   deleteSelectedFiles: (paths: string[]) => Promise<{ deletedCount: number; freedMB: number; failed: { path: string; reason: string }[] }>;
   runAdminAction: (action: string, payload?: Record<string, unknown>) => Promise<{ ok: boolean; requiresAdmin?: boolean; output: string }>;
+  listInstalledApps: () => Promise<{ apps: InstalledApp[] }>;
+  runStandardUninstaller: (appItem: InstalledApp) => Promise<{ ok: boolean; exitCode?: number; canceled?: boolean; skipped?: boolean; missingBinary?: boolean; message: string }>;
+  scanAppLeftovers: (appItem: InstalledApp) => Promise<AppLeftoverScan>;
+  purgeAppLeftovers: (payload: {
+    filePaths: string[];
+    registryItems: LeftoverRegistryItem[];
+    createRestorePoint: boolean;
+  }) => Promise<AppPurgeResult>;
   getTheme: () => Promise<{ shouldUseDarkColors: boolean; themeSource: ThemeMode }>;
   setTheme: (mode: ThemeMode) => Promise<{ shouldUseDarkColors: boolean; themeSource: ThemeMode }>;
   onSystemThemeUpdated: (cb: (data: { shouldUseDarkColors: boolean; themeSource: ThemeMode }) => void) => () => void;

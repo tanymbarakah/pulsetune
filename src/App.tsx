@@ -35,13 +35,15 @@ import {
   Monitor,
   Lock,
   ShieldCheck,
-  ArrowUpCircle
+  ArrowUpCircle,
+  PackageX
 } from 'lucide-react';
 import { buildPulseTheme } from './theme';
 import {
   CleanupScanResult,
   HardCleanupOptions,
   HistoryEntry,
+  InstalledApp,
   LargeJunkFile,
   StartupItem,
   SystemOverview,
@@ -62,6 +64,7 @@ import { StartupTab } from './components/StartupTab';
 import { LargeFilesTab } from './components/LargeFilesTab';
 import { AdminTab } from './components/AdminTab';
 import { HistoryTab } from './components/HistoryTab';
+import { UninstallerTab } from './components/UninstallerTab';
 
 const NAV_ITEMS = [
   { id: 'dashboard', label: 'Dashboard', icon: <Activity size={19} /> },
@@ -69,6 +72,7 @@ const NAV_ITEMS = [
   { id: 'parameters', label: 'Parameters & Tweaks', icon: <Sliders size={19} /> },
   { id: 'tasks', label: 'Auto Task Killer', icon: <Zap size={19} /> },
   { id: 'startup', label: 'Startup Manager', icon: <Power size={19} /> },
+  { id: 'uninstaller', label: 'Deep Uninstaller', icon: <PackageX size={19} /> },
   { id: 'largefiles', label: 'Large Junk Finder', icon: <FileSearch size={19} /> },
   { id: 'admin', label: 'Admin Maintenance', icon: <Shield size={19} /> },
   { id: 'history', label: 'History & Reports', icon: <History size={19} /> }
@@ -102,6 +106,8 @@ export default function App() {
   const [scan, setScan] = useState<CleanupScanResult | null>(null);
   const [taskData, setTaskData] = useState<TaskScanResult | null>(null);
   const [startupItems, setStartupItems] = useState<StartupItem[]>([]);
+  const [installedApps, setInstalledApps] = useState<InstalledApp[]>([]);
+  const [loadingApps, setLoadingApps] = useState(false);
   const [largeFiles, setLargeFiles] = useState<LargeJunkFile[]>([]);
   const [adminConsole, setAdminConsole] = useState<string>('');
 
@@ -275,12 +281,25 @@ export default function App() {
     }
   }, [notify]);
 
+  const refreshInstalledApps = useCallback(async () => {
+    setLoadingApps(true);
+    try {
+      const res = await window.pulseApi.listInstalledApps();
+      setInstalledApps(res.apps || []);
+    } catch (err: unknown) {
+      notify(`App list error: ${(err as Error).message}`, 'error');
+    } finally {
+      setLoadingApps(false);
+    }
+  }, [notify]);
+
   // Initial Load + Live Telemetry Polling (every 12s on dashboard)
   useEffect(() => {
     refreshOverview();
     runScanCleanup();
     runScanTasks();
     refreshStartup();
+    refreshInstalledApps();
   }, []);
 
   useEffect(() => {
@@ -599,7 +618,7 @@ export default function App() {
       format === 'json'
         ? JSON.stringify(
             {
-              application: 'PulseTune v1.3.0',
+              application: 'PulseTune v1.4.0',
               developer: 'Tanym Barakah — NIHAR TECHNOLOGIES',
               exportedAt: new Date().toISOString(),
               system: overview,
@@ -610,7 +629,7 @@ export default function App() {
           )
         : [
             '====================================================',
-            'PulseTune v1.3.0 — System Optimization Report',
+            'PulseTune v1.4.0 — System Optimization Report',
             'Developer: Tanym Barakah | NIHAR TECHNOLOGIES',
             `Exported: ${new Date().toLocaleString()}`,
             '====================================================',
@@ -803,7 +822,7 @@ export default function App() {
           </Box>
 
           {/* Global Activity Progress Bar */}
-          {(busyAction || loadingOverview || scanningCleanup || scanningLarge) && (
+          {(busyAction || loadingOverview || scanningCleanup || scanningLarge || loadingApps) && (
             <LinearProgress sx={{ height: 3, borderRadius: 0 }} />
           )}
 
@@ -917,6 +936,18 @@ export default function App() {
                 onRefresh={refreshStartup}
                 onToggle={handleToggleStartup}
                 onRelaunchAdmin={handleRelaunchAdmin}
+              />
+            )}
+
+            {activeTab === 'uninstaller' && (
+              <UninstallerTab
+                apps={installedApps}
+                loading={loadingApps}
+                isAdmin={Boolean(overview?.isAdmin)}
+                onRefresh={refreshInstalledApps}
+                onRelaunchAdmin={handleRelaunchAdmin}
+                onLogHistory={(title, details, freedMB) => addHistory('Uninstaller', title, details, freedMB)}
+                onNotify={notify}
               />
             )}
 

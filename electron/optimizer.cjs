@@ -1324,5 +1324,6 @@ module.exports = {
   scanLargeJunk,
   deleteSelectedFiles,
   runAdminMaintenance,
-  runPowerShell
+  runPowerShell,
+  runPowerShellJson
 };

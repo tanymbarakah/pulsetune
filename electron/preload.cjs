@@ -19,6 +19,10 @@ contextBridge.exposeInMainWorld('pulseApi', {
   scanLargeJunk: (drives, minSizeMB) => ipcRenderer.invoke('largefiles:scan', { drives, minSizeMB }),
   deleteSelectedFiles: (paths) => ipcRenderer.invoke('largefiles:delete', paths),
   runAdminAction: (action, payload) => ipcRenderer.invoke('admin:action', { action, payload }),
+  listInstalledApps: () => ipcRenderer.invoke('uninstaller:list'),
+  runStandardUninstaller: (appItem) => ipcRenderer.invoke('uninstaller:runStandard', appItem),
+  scanAppLeftovers: (appItem) => ipcRenderer.invoke('uninstaller:scanLeftovers', appItem),
+  purgeAppLeftovers: (payload) => ipcRenderer.invoke('uninstaller:purgeLeftovers', payload),
   getTheme: () => ipcRenderer.invoke('theme:get'),
   setTheme: (mode) => ipcRenderer.invoke('theme:set', mode),
   onSystemThemeUpdated: (cb) => {
