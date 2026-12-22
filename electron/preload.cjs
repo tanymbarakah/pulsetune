@@ -28,5 +28,23 @@ contextBridge.exposeInMainWorld('pulseApi', {
   },
   openExternal: (url) => ipcRenderer.invoke('app:openExternal', url),
   exportReport: (format, content) => ipcRenderer.invoke('app:exportReport', { format, content }),
-  relaunchAdmin: () => ipcRenderer.invoke('app:relaunchAdmin')
+  relaunchAdmin: () => ipcRenderer.invoke('app:relaunchAdmin'),
+  getVersion: () => ipcRenderer.invoke('app:version'),
+  checkForUpdates: () => ipcRenderer.invoke('updater:check'),
+  downloadAndInstallUpdate: (asset, checksumUrl) => ipcRenderer.invoke('updater:download', { asset, checksumUrl }),
+  onUpdateStatus: (cb) => {
+    const handler = (_e, data) => cb(data);
+    ipcRenderer.on('updater:status', handler);
+    return () => ipcRenderer.removeListener('updater:status', handler);
+  },
+  onOpenUpdateDialog: (cb) => {
+    const handler = (_e, data) => cb(data);
+    ipcRenderer.on('updater:open-dialog', handler);
+    return () => ipcRenderer.removeListener('updater:open-dialog', handler);
+  },
+  onUpdateProgress: (cb) => {
+    const handler = (_e, data) => cb(data);
+    ipcRenderer.on('updater:progress', handler);
+    return () => ipcRenderer.removeListener('updater:progress', handler);
+  }
 });

@@ -1,9 +1,15 @@
-const { app, BrowserWindow, ipcMain, nativeTheme, shell, dialog } = require('electron');
+const { app, BrowserWindow, ipcMain, nativeTheme, shell, dialog, Notification } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const optimizer = require('./optimizer.cjs');
+const updater = require('./updater.cjs');
+
+// Required on Windows so native desktop Toast Notifications display "PulseTune" cleanly
+app.setAppUserModelId('com.nihartechnologies.pulsetune');
 
 let mainWindow = null;
+let lastNotifiedVersion = null;
+let updateCheckTimer = null;
 
 function createWindow() {
   mainWindow = new BrowserWindow({
@@ -45,8 +51,43 @@ function createWindow() {
   });
 }
 
+async function runBackgroundUpdateCheck(notifyDesktop = true) {
+  try {
+    const info = await updater.checkForUpdates(app.getVersion());
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send('updater:status', info);
+    }
+    if (info.updateAvailable && notifyDesktop && lastNotifiedVersion !== info.latestVersion) {
+      lastNotifiedVersion = info.latestVersion;
+      if (Notification.isSupported()) {
+        const toast = new Notification({
+          title: `PulseTune v${info.latestVersion} Update Available`,
+          body: `A new release is available on GitHub (current: v${info.currentVersion}). Click to update directly.`,
+          icon: path.join(__dirname, '..', 'build', 'icon.png')
+        });
+        toast.on('click', () => {
+          if (mainWindow && !mainWindow.isDestroyed()) {
+            if (mainWindow.isMinimized()) mainWindow.restore();
+            mainWindow.show();
+            mainWindow.focus();
+            mainWindow.webContents.send('updater:open-dialog', info);
+          }
+        });
+        toast.show();
+      }
+    }
+    return info;
+  } catch {
+    return null;
+  }
+}
+
 app.whenReady().then(() => {
   createWindow();
+
+  // Check GitHub Releases automatically 6s after launch, then every 4 hours
+  setTimeout(() => runBackgroundUpdateCheck(true), 6000);
+  updateCheckTimer = setInterval(() => runBackgroundUpdateCheck(true), 4 * 60 * 60 * 1000);
 
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();
@@ -54,6 +95,7 @@ app.whenReady().then(() => {
 });
 
 app.on('window-all-closed', () => {
+  if (updateCheckTimer) clearInterval(updateCheckTimer);
   if (process.platform !== 'darwin') app.quit();
 });
 
@@ -76,6 +118,47 @@ ipcMain.handle('startup:toggle', (_e, args) => optimizer.toggleStartupItem(args.
 ipcMain.handle('largefiles:scan', (_e, args) => optimizer.scanLargeJunk(args?.drives || ['C'], args?.minSizeMB || 50));
 ipcMain.handle('largefiles:delete', (_e, paths) => optimizer.deleteSelectedFiles(paths));
 ipcMain.handle('admin:action', (_e, args) => optimizer.runAdminMaintenance(args.action, args.payload));
+
+// Updater IPC Handlers
+ipcMain.handle('updater:check', async () => {
+  const info = await updater.checkForUpdates(app.getVersion());
+  if (info.updateAvailable && lastNotifiedVersion !== info.latestVersion && Notification.isSupported()) {
+    lastNotifiedVersion = info.latestVersion;
+    const toast = new Notification({
+      title: `PulseTune v${info.latestVersion} Update Available`,
+      body: `New release found on GitHub. Click here to download & install now.`,
+      icon: path.join(__dirname, '..', 'build', 'icon.png')
+    });
+    toast.on('click', () => {
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        if (mainWindow.isMinimized()) mainWindow.restore();
+        mainWindow.show();
+        mainWindow.focus();
+        mainWindow.webContents.send('updater:open-dialog', info);
+      }
+    });
+    toast.show();
+  }
+  return info;
+});
+
+ipcMain.handle('updater:download', async (_e, { asset, checksumUrl }) => {
+  return updater.downloadAndInstallUpdate({
+    asset,
+    checksumUrl,
+    currentVersion: app.getVersion(),
+    onProgress: (progress) => {
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        mainWindow.webContents.send('updater:progress', progress);
+      }
+    },
+    onBeforeQuit: () => {
+      app.quit();
+    }
+  });
+});
+
+ipcMain.handle('app:version', () => app.getVersion());
 
 ipcMain.handle('theme:get', () => ({
   shouldUseDarkColors: nativeTheme.shouldUseDarkColors,

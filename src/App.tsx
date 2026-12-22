@@ -34,7 +34,8 @@ import {
   Moon,
   Monitor,
   Lock,
-  ShieldCheck
+  ShieldCheck,
+  ArrowUpCircle
 } from 'lucide-react';
 import { buildPulseTheme } from './theme';
 import {
@@ -45,10 +46,14 @@ import {
   StartupItem,
   SystemOverview,
   TaskScanResult,
-  ThemeMode
+  ThemeMode,
+  UpdateAsset,
+  UpdateInfo,
+  UpdateProgress
 } from './types';
 import { DeveloperInfoDialog, PulseTuneLogo } from './components/DeveloperInfoDialog';
 import { HardCleanupDialog } from './components/HardCleanupDialog';
+import { UpdateDialog } from './components/UpdateDialog';
 import { DashboardTab } from './components/DashboardTab';
 import { CleanupTab } from './components/CleanupTab';
 import { ParametersTab } from './components/ParametersTab';
@@ -86,6 +91,12 @@ export default function App() {
   );
   const [infoOpen, setInfoOpen] = useState(false);
   const [hardCleanOpen, setHardCleanOpen] = useState(false);
+  const [updateDialogOpen, setUpdateDialogOpen] = useState(false);
+  const [updateInfo, setUpdateInfo] = useState<UpdateInfo | null>(null);
+  const [checkingUpdate, setCheckingUpdate] = useState(false);
+  const [downloadingUpdate, setDownloadingUpdate] = useState(false);
+  const [updateProgress, setUpdateProgress] = useState<UpdateProgress | null>(null);
+  const [updateError, setUpdateError] = useState<string | null>(null);
 
   const [overview, setOverview] = useState<SystemOverview | null>(null);
   const [scan, setScan] = useState<CleanupScanResult | null>(null);
@@ -155,6 +166,57 @@ export default function App() {
     });
     return unsub;
   }, []);
+
+  // Listen to background GitHub update checks, desktop toast clicks & download progress
+  useEffect(() => {
+    const u1 = window.pulseApi.onUpdateStatus((info) => {
+      setUpdateInfo(info);
+    });
+    const u2 = window.pulseApi.onOpenUpdateDialog((info) => {
+      setUpdateInfo(info);
+      setUpdateDialogOpen(true);
+    });
+    const u3 = window.pulseApi.onUpdateProgress((prog) => {
+      setUpdateProgress(prog);
+    });
+    return () => {
+      u1();
+      u2();
+      u3();
+    };
+  }, []);
+
+  const handleCheckUpdates = useCallback(async (openDialog = true) => {
+    if (openDialog) setUpdateDialogOpen(true);
+    setCheckingUpdate(true);
+    setUpdateError(null);
+    try {
+      const info = await window.pulseApi.checkForUpdates();
+      setUpdateInfo(info);
+      if (info.updateAvailable) {
+        notify(`PulseTune v${info.latestVersion} is available on GitHub!`, 'info');
+      }
+    } catch (err: unknown) {
+      setUpdateError((err as Error).message || 'Could not reach GitHub Releases.');
+    } finally {
+      setCheckingUpdate(false);
+    }
+  }, [notify]);
+
+  const handleInstallUpdate = async (asset: UpdateAsset) => {
+    setDownloadingUpdate(true);
+    setUpdateError(null);
+    setUpdateProgress({ stage: 'downloading', percent: 0, downloadedMB: 0, totalMB: asset.sizeMB });
+    try {
+      const res = await window.pulseApi.downloadAndInstallUpdate(asset, updateInfo?.checksumUrl || null);
+      if (res.ok) {
+        notify('Update downloaded & verified. Launching installer...', 'success');
+      }
+    } catch (err: unknown) {
+      setUpdateError((err as Error).message || 'Update download failed.');
+      setDownloadingUpdate(false);
+    }
+  };
 
   const isDark = themeMode === 'dark' ? true : themeMode === 'light' ? false : systemDark;
   const theme = useMemo(() => buildPulseTheme(isDark), [isDark]);
@@ -537,7 +599,7 @@ export default function App() {
       format === 'json'
         ? JSON.stringify(
             {
-              application: 'PulseTune v1.2.0',
+              application: 'PulseTune v1.3.0',
               developer: 'Tanym Barakah — NIHAR TECHNOLOGIES',
               exportedAt: new Date().toISOString(),
               system: overview,
@@ -548,7 +610,7 @@ export default function App() {
           )
         : [
             '====================================================',
-            'PulseTune v1.2.0 — System Optimization Report',
+            'PulseTune v1.3.0 — System Optimization Report',
             'Developer: Tanym Barakah | NIHAR TECHNOLOGIES',
             `Exported: ${new Date().toLocaleString()}`,
             '====================================================',
@@ -672,7 +734,33 @@ export default function App() {
               </Typography>
             </Box>
 
-            <Stack direction="row" spacing={1.5} alignItems="center">
+            <Stack direction="row" spacing={1.25} alignItems="center">
+              {/* Direct GitHub Update Button / Badge */}
+              {updateInfo?.updateAvailable ? (
+                <Button
+                  size="small"
+                  variant="contained"
+                  color="primary"
+                  startIcon={<ArrowUpCircle size={16} />}
+                  onClick={() => setUpdateDialogOpen(true)}
+                >
+                  Update v{updateInfo.latestVersion}
+                </Button>
+              ) : (
+                <Tooltip title="Check for PulseTune Updates on GitHub">
+                  <IconButton
+                    onClick={() => handleCheckUpdates(true)}
+                    sx={(t) => ({
+                      border: `1px solid ${t.palette.divider}`,
+                      borderRadius: 2.5
+                    })}
+                    aria-label="Check for Updates"
+                  >
+                    <ArrowUpCircle size={18} />
+                  </IconButton>
+                </Tooltip>
+              )}
+
               {/* Adaptive System / Force Light / Force Dark Switcher */}
               <ToggleButtonGroup
                 size="small"
@@ -779,6 +867,7 @@ export default function App() {
                 onApplyTimeouts={handleApplyTimeouts}
                 onToggleTipsAds={handleToggleTipsAds}
                 onSetPowerPlan={handleSetPowerPlan}
+                onRefreshOverview={refreshOverview}
                 onResetAll={handleResetAllTweaks}
                 onCreateRestorePoint={() => {
                   setActiveTab('admin');
@@ -869,6 +958,18 @@ export default function App() {
       </Box>
 
       <DeveloperInfoDialog open={infoOpen} onClose={() => setInfoOpen(false)} />
+
+      <UpdateDialog
+        open={updateDialogOpen}
+        updateInfo={updateInfo}
+        checking={checkingUpdate}
+        downloading={downloadingUpdate}
+        progress={updateProgress}
+        error={updateError}
+        onClose={() => setUpdateDialogOpen(false)}
+        onCheckNow={() => handleCheckUpdates(false)}
+        onInstallAsset={handleInstallUpdate}
+      />
 
       <HardCleanupDialog
         open={hardCleanOpen}

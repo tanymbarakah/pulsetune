@@ -21,7 +21,8 @@ import {
   RotateCcw,
   ShieldCheck,
   CheckCircle2,
-  BookmarkCheck
+  BookmarkCheck,
+  RefreshCw
 } from 'lucide-react';
 import { SystemOverview } from '../types';
 
@@ -33,6 +34,7 @@ interface Props {
   onApplyTimeouts: (optimize: boolean) => void;
   onToggleTipsAds: (disable: boolean) => void;
   onSetPowerPlan: (guid: string) => void;
+  onRefreshOverview: () => void;
   onResetAll: () => void;
   onCreateRestorePoint: () => void;
 }
@@ -45,6 +47,7 @@ export const ParametersTab: React.FC<Props> = ({
   onApplyTimeouts,
   onToggleTipsAds,
   onSetPowerPlan,
+  onRefreshOverview,
   onResetAll,
   onCreateRestorePoint
 }) => {
@@ -119,7 +122,7 @@ export const ParametersTab: React.FC<Props> = ({
             />
           </Stack>
 
-          <Box sx={{ px: 1.5, pt: 1 }}>
+          <Box sx={{ px: 2.5, pt: 1.5, pb: 0.5 }}>
             <Slider
               value={delayVal}
               min={0}
@@ -134,6 +137,14 @@ export const ParametersTab: React.FC<Props> = ({
                 { value: 400, label: '400 ms (Default)' }
               ]}
               onChange={(_e, v) => setDelayVal(v as number)}
+              sx={{
+                '& .MuiSlider-markLabel[data-index="0"]': {
+                  transform: 'translateX(0%)'
+                },
+                '& .MuiSlider-markLabel[data-index="3"]': {
+                  transform: 'translateX(-100%)'
+                }
+              }}
             />
           </Box>
 
@@ -263,34 +274,95 @@ export const ParametersTab: React.FC<Props> = ({
       {/* Power Plan Quick Switcher */}
       <Card>
         <CardContent sx={{ p: 2.5 }}>
-          <Stack direction="row" spacing={1.25} alignItems="center" sx={{ mb: 2 }}>
-            <Zap size={20} />
-            <Box>
-              <Typography variant="subtitle1" fontWeight={700}>
-                Power Plan Quick Switcher
-              </Typography>
-              <Typography variant="caption" color="text.secondary">
-                Switch between installed Windows & AMD/Intel power profiles in one click
-              </Typography>
-            </Box>
+          <Stack
+            direction={{ xs: 'column', sm: 'row' }}
+            justifyContent="space-between"
+            alignItems={{ xs: 'flex-start', sm: 'center' }}
+            spacing={1.5}
+            sx={{ mb: 2 }}
+          >
+            <Stack direction="row" spacing={1.25} alignItems="center">
+              <Box sx={{ color: 'primary.main', display: 'flex' }}>
+                <Zap size={20} />
+              </Box>
+              <Box>
+                <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap" useFlexGap>
+                  <Typography variant="subtitle1" fontWeight={700}>
+                    Power Plan Quick Switcher
+                  </Typography>
+                  {overview?.powerPlan.activeName && (
+                    <Chip
+                      size="small"
+                      color="success"
+                      label={`Active: ${overview.powerPlan.activeName}`}
+                      sx={{ height: 22 }}
+                    />
+                  )}
+                </Stack>
+                <Typography variant="caption" color="text.secondary">
+                  Switch between installed Windows & AMD/Intel power profiles in one click
+                </Typography>
+              </Box>
+            </Stack>
+            <Button
+              size="small"
+              variant="outlined"
+              startIcon={<RefreshCw size={14} />}
+              onClick={onRefreshOverview}
+              disabled={busyAction !== null}
+            >
+              Refresh Plans
+            </Button>
           </Stack>
 
-          <Grid container spacing={1.5}>
-            {(overview?.powerPlan.plans || []).map((plan) => (
-              <Grid key={plan.guid} size={{ xs: 12, sm: 6, md: 4 }}>
-                <Button
-                  fullWidth
-                  variant={plan.active ? 'contained' : 'outlined'}
-                  onClick={() => onSetPowerPlan(plan.guid)}
-                  disabled={busyAction !== null || plan.active}
-                  startIcon={plan.active ? <CheckCircle2 size={16} /> : <Zap size={16} />}
-                  sx={{ justifyContent: 'flex-start', py: 1.25 }}
-                >
-                  {plan.name}
-                </Button>
-              </Grid>
-            ))}
-          </Grid>
+          {(overview?.powerPlan.plans || []).length === 0 ? (
+            <Alert severity="info" sx={{ borderRadius: 2.5 }}>
+              Loading Windows power plans... Click &ldquo;Refresh Plans&rdquo; if no profiles appear.
+            </Alert>
+          ) : (
+            <Grid container spacing={1.5}>
+              {(overview?.powerPlan.plans || []).map((plan) => (
+                <Grid key={plan.guid} size={{ xs: 12, sm: 6, md: 4 }}>
+                  <Button
+                    fullWidth
+                    variant={plan.active ? 'contained' : 'outlined'}
+                    color={plan.active ? 'primary' : 'inherit'}
+                    onClick={() => onSetPowerPlan(plan.guid)}
+                    disabled={busyAction !== null || plan.active}
+                    startIcon={plan.active ? <CheckCircle2 size={16} /> : <Zap size={16} />}
+                    sx={(theme) => ({
+                      justifyContent: 'space-between',
+                      py: 1.35,
+                      px: 2,
+                      borderColor: plan.active ? 'primary.main' : theme.palette.divider,
+                      '&.Mui-disabled': plan.active
+                        ? {
+                            bgcolor: 'primary.main',
+                            color: '#fff',
+                            opacity: 0.92
+                          }
+                        : undefined
+                    })}
+                  >
+                    <Typography variant="body2" fontWeight={600} noWrap sx={{ textAlign: 'left', flex: 1 }}>
+                      {plan.name}
+                    </Typography>
+                    <Chip
+                      size="small"
+                      label={plan.active ? 'Active' : 'Switch'}
+                      sx={{
+                        ml: 1,
+                        height: 20,
+                        fontSize: 11,
+                        bgcolor: plan.active ? 'rgba(255,255,255,0.22)' : 'action.hover',
+                        color: plan.active ? '#fff' : 'text.secondary'
+                      }}
+                    />
+                  </Button>
+                </Grid>
+              ))}
+            </Grid>
+          )}
         </CardContent>
       </Card>
     </Stack>

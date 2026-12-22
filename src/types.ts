@@ -149,6 +149,37 @@ export interface HistoryEntry {
   freedMB?: number;
 }
 
+export interface UpdateAsset {
+  name: string;
+  url: string;
+  sizeMB: number;
+  kind: 'portable' | 'msi';
+}
+
+export interface UpdateInfo {
+  currentVersion: string;
+  latestVersion: string;
+  tagName: string;
+  releaseName: string;
+  releaseUrl: string;
+  publishedAt: string;
+  notes: string;
+  updateAvailable: boolean;
+  installMode: 'portable' | 'msi';
+  preferredAsset: UpdateAsset | null;
+  portableAsset: UpdateAsset | null;
+  msiAsset: UpdateAsset | null;
+  checksumUrl: string | null;
+  checkedAt: string;
+}
+
+export interface UpdateProgress {
+  stage: 'downloading' | 'verifying' | 'launching';
+  percent: number;
+  downloadedMB: number;
+  totalMB: number;
+}
+
 export interface PulseApi {
   getOverview: () => Promise<SystemOverview>;
   scanCleanup: () => Promise<CleanupScanResult>;
@@ -174,6 +205,15 @@ export interface PulseApi {
   openExternal: (url: string) => Promise<{ ok: boolean }>;
   exportReport: (format: 'txt' | 'json', content: string) => Promise<{ canceled: boolean; filePath?: string }>;
   relaunchAdmin: () => Promise<{ ok: boolean; error?: string }>;
+  getVersion: () => Promise<string>;
+  checkForUpdates: () => Promise<UpdateInfo>;
+  downloadAndInstallUpdate: (
+    asset: UpdateAsset,
+    checksumUrl: string | null
+  ) => Promise<{ ok: boolean; destPath: string; sha256Verified: boolean; kind: 'portable' | 'msi' }>;
+  onUpdateStatus: (cb: (info: UpdateInfo) => void) => () => void;
+  onOpenUpdateDialog: (cb: (info: UpdateInfo) => void) => () => void;
+  onUpdateProgress: (cb: (progress: UpdateProgress) => void) => () => void;
 }
 
 declare global {

@@ -30,7 +30,7 @@ To build both the Windows Portable `.exe` and `.msi` Installer:
 npm run build:all
 ```
 
-The release artifacts are output to `release/PulseTune-1.2.0-Portable.exe` and `release/PulseTune-1.2.0-Setup.msi` (excluded from Git via `.gitignore` — attach them to GitHub Releases rather than committing binaries to source control).
+The release artifacts are output to `release/PulseTune-1.3.0-Portable.exe` and `release/PulseTune-1.3.0-Setup.msi` (excluded from Git via `.gitignore` — attach them to GitHub Releases rather than committing binaries to source control).
 
 ## Developer
 

@@ -737,7 +737,7 @@ async function runHardCleanup(opts = {}) {
 }
 
 async function getSystemOverview() {
-  const script = `
+  const script = String.raw`
 $isAdmin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
 $os = Get-CimInstance Win32_OperatingSystem
 $cs = Get-CimInstance Win32_ComputerSystem
@@ -886,6 +886,9 @@ async function applyMenuDelay(delayMs) {
   const safeVal = Math.max(0, Math.min(1000, Number(delayMs) || 0));
   const script = `
 Set-ItemProperty -Path 'HKCU:\\Control Panel\\Desktop' -Name 'MenuShowDelay' -Value '${safeVal}' -Type String
+try {
+  Set-ItemProperty -Path 'Registry::HKEY_USERS\\.DEFAULT\\Control Panel\\Desktop' -Name 'MenuShowDelay' -Value '${safeVal}' -Type String -ErrorAction SilentlyContinue
+} catch {}
 Add-Type @"
 using System;
 using System.Runtime.InteropServices;
@@ -895,7 +898,8 @@ public class PulseSpi {
 }
 "@
 $ok = [PulseSpi]::SystemParametersInfo(0x006B, [uint32]${safeVal}, [IntPtr]::Zero, 3)
-@{ applied = $ok; menuShowDelay = ${safeVal} } | ConvertTo-Json -Compress
+$verify = (Get-ItemProperty -Path 'HKCU:\\Control Panel\\Desktop' -Name 'MenuShowDelay' -ErrorAction SilentlyContinue).MenuShowDelay
+@{ applied = $ok; menuShowDelay = [int]$verify } | ConvertTo-Json -Compress
 `;
   return runPowerShellJson(script, 15000);
 }
