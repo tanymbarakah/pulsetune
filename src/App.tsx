@@ -537,7 +537,7 @@ export default function App() {
       format === 'json'
         ? JSON.stringify(
             {
-              application: 'PulseTune v1.1.0',
+              application: 'PulseTune v1.2.0',
               developer: 'Tanym Barakah — NIHAR TECHNOLOGIES',
               exportedAt: new Date().toISOString(),
               system: overview,
@@ -548,7 +548,7 @@ export default function App() {
           )
         : [
             '====================================================',
-            'PulseTune v1.1.0 — System Optimization Report',
+            'PulseTune v1.2.0 — System Optimization Report',
             'Developer: Tanym Barakah | NIHAR TECHNOLOGIES',
             `Exported: ${new Date().toLocaleString()}`,
             '====================================================',

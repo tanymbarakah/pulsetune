@@ -76,7 +76,7 @@ export const DeveloperInfoDialog: React.FC<Props> = ({ open, onClose }) => {
               <Typography variant="h6" lineHeight={1.2}>
                 PulseTune
               </Typography>
-              <Chip label="v1.1.0" size="small" color="primary" variant="outlined" />
+              <Chip label="v1.2.0" size="small" color="primary" variant="outlined" />
             </Stack>
             <Typography variant="caption" color="text.secondary">
               Precision Windows Performance & System Maintenance Suite
@@ -176,9 +176,9 @@ export const DeveloperInfoDialog: React.FC<Props> = ({ open, onClose }) => {
           <Typography variant="caption" color="text.secondary" sx={{ lineHeight: 1.55 }}>
             <strong>Copyright © 2026 NIHAR TECHNOLOGIES — Developed by Tanym Barakah.</strong>
             <br />
-            This program is free software distributed under the GNU General Public License v3.0.
-            It comes with ABSOLUTELY NO WARRANTY; you are welcome to redistribute and modify it
-            under the terms of the GPL-3.0 license.
+            Published as free, open-source software under the GNU General Public License v3.0 (GPL-3.0).
+            You are free to use, study, share, and improve this software under the terms of the GPL-3.0
+            license; provided on an &ldquo;as-is&rdquo; basis under standard open-source terms.
           </Typography>
         </Paper>
       </DialogContent>

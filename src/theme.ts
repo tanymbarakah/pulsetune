@@ -28,7 +28,7 @@ export function buildPulseTheme(isDark: boolean) {
       divider: isDark ? 'rgba(148, 163, 184, 0.14)' : 'rgba(15, 23, 42, 0.08)'
     },
     shape: {
-      borderRadius: 16
+      borderRadius: 4
     },
     typography: {
       fontFamily: '"Segoe UI Variable", "Segoe UI", -apple-system, BlinkMacSystemFont, Roboto, sans-serif',
@@ -51,7 +51,7 @@ export function buildPulseTheme(isDark: boolean) {
         defaultProps: { elevation: 0 },
         styleOverrides: {
           root: ({ theme }) => ({
-            borderRadius: 18,
+            borderRadius: 16,
             border: `1px solid ${theme.palette.divider}`,
             boxShadow: isDark
               ? '0 4px 20px rgba(0, 0, 0, 0.22)'

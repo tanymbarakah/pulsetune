@@ -196,12 +196,14 @@ export const AdminTab: React.FC<Props> = ({
             sx={(theme) => ({
               m: 0,
               p: 2,
-              borderRadius: 2.5,
-              minHeight: 130,
+              borderRadius: '8px',
+              border: `1px solid ${theme.palette.mode === 'dark' ? 'rgba(148, 163, 184, 0.18)' : 'rgba(15, 23, 42, 0.15)'}`,
+              minHeight: 140,
               maxHeight: 260,
               overflow: 'auto',
               fontFamily: 'Consolas, "Cascadia Mono", monospace',
-              fontSize: 12,
+              fontSize: 12.5,
+              lineHeight: 1.55,
               whiteSpace: 'pre-wrap',
               bgcolor: theme.palette.mode === 'dark' ? '#070b14' : '#0f172a',
               color: '#e2e8f0'

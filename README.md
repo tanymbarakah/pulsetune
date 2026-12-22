@@ -24,13 +24,13 @@ npm install
 npm run dev
 ```
 
-To build the Windows portable `.exe`:
+To build both the Windows Portable `.exe` and `.msi` Installer:
 
 ```bash
-npm run build:portable
+npm run build:all
 ```
 
-The portable executable is output to `release/PulseTune-1.1.0-Portable.exe` (excluded from Git via `.gitignore` — attach it to GitHub Releases rather than committing binaries to source control).
+The release artifacts are output to `release/PulseTune-1.2.0-Portable.exe` and `release/PulseTune-1.2.0-Setup.msi` (excluded from Git via `.gitignore` — attach them to GitHub Releases rather than committing binaries to source control).
 
 ## Developer
 

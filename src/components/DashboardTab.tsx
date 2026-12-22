@@ -418,49 +418,50 @@ export const DashboardTab: React.FC<Props> = ({
               const barColor = d.usedPercent > 88 ? 'error' : d.usedPercent > 72 ? 'warning' : 'primary';
               return (
                 <Grid key={d.letter} size={{ xs: 12, md: 6 }}>
-                  <Box
+                  <Card
                     sx={(theme) => ({
-                      p: 2,
-                      borderRadius: 3,
-                      border: `1px solid ${theme.palette.divider}`,
-                      bgcolor: theme.palette.mode === 'dark' ? 'rgba(255,255,255,0.02)' : 'rgba(15,23,42,0.015)'
+                      height: '100%',
+                      borderRadius: '16px',
+                      bgcolor: theme.palette.mode === 'dark' ? 'rgba(255,255,255,0.025)' : 'rgba(15,23,42,0.015)'
                     })}
                   >
-                    <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mb: 1 }}>
-                      <Stack direction="row" spacing={1} alignItems="center">
-                        <Typography variant="subtitle1" fontWeight={700}>
-                          Local Disk ({d.letter}:)
-                        </Typography>
-                        <Chip size="small" label={d.mediaType} variant="outlined" sx={{ height: 22 }} />
-                        <Chip
-                          size="small"
-                          label={d.healthStatus}
-                          color={d.healthStatus === 'Healthy' || d.healthStatus === 'OK' ? 'success' : 'warning'}
-                          sx={{ height: 22 }}
-                        />
+                    <CardContent sx={{ p: 2.5 }}>
+                      <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mb: 1.25 }}>
+                        <Stack direction="row" spacing={1} alignItems="center">
+                          <Typography variant="subtitle1" fontWeight={700}>
+                            Local Disk ({d.letter}:)
+                          </Typography>
+                          <Chip size="small" label={d.mediaType} variant="outlined" sx={{ height: 22 }} />
+                          <Chip
+                            size="small"
+                            label={d.healthStatus}
+                            color={d.healthStatus === 'Healthy' || d.healthStatus === 'OK' ? 'success' : 'warning'}
+                            sx={{ height: 22 }}
+                          />
+                        </Stack>
+                        <Tooltip title={d.mediaType === 'SSD' ? 'Run SSD Re-TRIM (Admin)' : 'Run HDD Defrag (Admin)'}>
+                          <Button
+                            size="small"
+                            variant="outlined"
+                            startIcon={<Wrench size={14} />}
+                            onClick={() => onOptimizeDrive(d.letter, d.mediaType)}
+                            disabled={busyAction !== null}
+                          >
+                            {d.mediaType === 'SSD' ? 'TRIM' : 'Defrag'}
+                          </Button>
+                        </Tooltip>
                       </Stack>
-                      <Tooltip title={d.mediaType === 'SSD' ? 'Run SSD Re-TRIM (Admin)' : 'Run HDD Defrag (Admin)'}>
-                        <Button
-                          size="small"
-                          variant="text"
-                          startIcon={<Wrench size={14} />}
-                          onClick={() => onOptimizeDrive(d.letter, d.mediaType)}
-                          disabled={busyAction !== null}
-                        >
-                          {d.mediaType === 'SSD' ? 'TRIM' : 'Defrag'}
-                        </Button>
-                      </Tooltip>
-                    </Stack>
-                    <LinearProgress variant="determinate" value={d.usedPercent} color={barColor} sx={{ mb: 1 }} />
-                    <Stack direction="row" justifyContent="space-between">
-                      <Typography variant="caption" color="text.secondary">
-                        Used: <strong>{d.usedGB} GB</strong> / {d.totalGB} GB ({d.usedPercent}%)
-                      </Typography>
-                      <Typography variant="caption" color="success.main" fontWeight={600}>
-                        {d.freeGB} GB Free
-                      </Typography>
-                    </Stack>
-                  </Box>
+                      <LinearProgress variant="determinate" value={d.usedPercent} color={barColor} sx={{ mb: 1.25 }} />
+                      <Stack direction="row" justifyContent="space-between">
+                        <Typography variant="caption" color="text.secondary">
+                          Used: <strong>{d.usedGB} GB</strong> / {d.totalGB} GB ({d.usedPercent}%)
+                        </Typography>
+                        <Typography variant="caption" color="success.main" fontWeight={600}>
+                          {d.freeGB} GB Free
+                        </Typography>
+                      </Stack>
+                    </CardContent>
+                  </Card>
                 </Grid>
               );
             })}
