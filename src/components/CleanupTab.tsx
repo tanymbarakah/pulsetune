@@ -13,7 +13,9 @@ import {
   Select,
   MenuItem,
   Divider,
-  Alert
+  Alert,
+  Tabs,
+  Tab
 } from '@mui/material';
 import {
   Trash2,
@@ -24,9 +26,14 @@ import {
   Timer,
   CheckCircle2,
   ShieldCheck,
-  Flame
+  Flame,
+  CalendarClock,
+  FolderOpen,
+  FileSearch
 } from 'lucide-react';
-import { CleanupScanResult } from '../types';
+import { CleanupScanResult, DriveInfo, LargeJunkFile } from '../types';
+import { StorageToolsPanel } from './StorageToolsPanel';
+import { LargeFilesTab } from './LargeFilesTab';
 
 interface Props {
   scan: CleanupScanResult | null;
@@ -35,11 +42,22 @@ interface Props {
   autoBrowserClean: boolean;
   autoBrowserIntervalMin: number;
   lastAutoBrowserClean: string | null;
+  scheduledMaint: 'off' | 'daily' | 'weekly';
+  lastScheduledMaint: string | null;
+  drives: DriveInfo[];
+  largeFiles: LargeJunkFile[];
+  scanningLarge: boolean;
+  onChangeScheduledMaint: (mode: 'off' | 'daily' | 'weekly') => void;
   onToggleAutoBrowserClean: (enabled: boolean) => void;
   onChangeAutoBrowserInterval: (minutes: number) => void;
   onScan: () => void;
   onCleanIds: (ids: string[], label: string) => void;
   onOpenHardCleanup: () => void;
+  onScanLarge: (drives: string[], minSizeMB: number) => void;
+  onDeleteLarge: (paths: string[]) => void;
+  onNotify: (msg: string, severity?: 'success' | 'info' | 'warning' | 'error') => void;
+  onLogHistory: (title: string, details: string, freedMB?: number) => void;
+  onRefreshOverview: () => void;
 }
 
 function formatMB(mb: number): string {
@@ -54,12 +72,24 @@ export const CleanupTab: React.FC<Props> = ({
   autoBrowserClean,
   autoBrowserIntervalMin,
   lastAutoBrowserClean,
+  scheduledMaint,
+  lastScheduledMaint,
+  drives,
+  largeFiles,
+  scanningLarge,
+  onChangeScheduledMaint,
   onToggleAutoBrowserClean,
   onChangeAutoBrowserInterval,
   onScan,
   onCleanIds,
-  onOpenHardCleanup
+  onOpenHardCleanup,
+  onScanLarge,
+  onDeleteLarge,
+  onNotify,
+  onLogHistory,
+  onRefreshOverview
 }) => {
+  const [subTab, setSubTab] = useState(0);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
 
   useEffect(() => {
@@ -109,6 +139,39 @@ export const CleanupTab: React.FC<Props> = ({
 
   return (
     <Stack spacing={2.5}>
+      <Card>
+        <CardContent sx={{ px: 2.5, py: 1.25 }}>
+          <Tabs value={subTab} onChange={(_e, v) => setSubTab(v)}>
+            <Tab icon={<Trash2 size={15} />} iconPosition="start" label="System & Browsers" />
+            <Tab icon={<FolderOpen size={15} />} iconPosition="start" label="Disk Analyzer, Duplicates & Empty" />
+            <Tab icon={<FileSearch size={15} />} iconPosition="start" label="Large Junk Finder" />
+          </Tabs>
+        </CardContent>
+      </Card>
+
+      {subTab === 1 && (
+        <StorageToolsPanel
+          drives={drives}
+          busyAction={busyAction}
+          onNotify={onNotify}
+          onLogHistory={onLogHistory}
+          onRefreshOverview={onRefreshOverview}
+        />
+      )}
+
+      {subTab === 2 && (
+        <LargeFilesTab
+          drives={drives}
+          files={largeFiles}
+          scanning={scanningLarge}
+          busyAction={busyAction}
+          onScan={onScanLarge}
+          onDeletePaths={onDeleteLarge}
+        />
+      )}
+
+      {subTab === 0 && (
+        <>
       {/* Top Action Bar */}
       <Card>
         <CardContent sx={{ p: 2.5 }}>
@@ -250,6 +313,34 @@ export const CleanupTab: React.FC<Props> = ({
         </CardContent>
       </Card>
 
+      {/* Scheduled Auto-Maintenance Card */}
+      <Card>
+        <CardContent sx={{ p: 2.25 }}>
+          <Stack direction={{ xs: 'column', sm: 'row' }} justifyContent="space-between" alignItems={{ xs: 'flex-start', sm: 'center' }} spacing={1.5}>
+            <Stack direction="row" spacing={1.5} alignItems="center">
+              <Box sx={{ color: 'primary.main', display: 'flex' }}><CalendarClock size={20} /></Box>
+              <Box>
+                <Typography variant="subtitle1" fontWeight={700}>Scheduled Auto-Maintenance</Typography>
+                <Typography variant="caption" color="text.secondary">
+                  Automatically runs Safe System & Browser Cleanup on schedule.
+                  {lastScheduledMaint ? ` Last run: ${new Date(lastScheduledMaint).toLocaleDateString()}` : ''}
+                </Typography>
+              </Box>
+            </Stack>
+            <Select
+              size="small"
+              value={scheduledMaint}
+              onChange={(e) => onChangeScheduledMaint(e.target.value as 'off' | 'daily' | 'weekly')}
+              sx={{ minWidth: 165, borderRadius: 2.5 }}
+            >
+              <MenuItem value="off">Schedule: Off</MenuItem>
+              <MenuItem value="daily">Run Daily</MenuItem>
+              <MenuItem value="weekly">Run Weekly</MenuItem>
+            </Select>
+          </Stack>
+        </CardContent>
+      </Card>
+
       <Alert severity="info" icon={<ShieldCheck size={18} />} sx={{ borderRadius: 3 }}>
         All cleanups delete files permanently (bypassing Recycle Bin). Bookmarks, saved passwords, active logins, and personal documents are strictly untouched. Close open browsers for maximum cache recovery.
       </Alert>
@@ -351,6 +442,8 @@ export const CleanupTab: React.FC<Props> = ({
           </Card>
         );
       })}
+        </>
+      )}
     </Stack>
   );
 };

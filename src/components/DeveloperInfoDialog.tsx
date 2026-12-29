@@ -28,6 +28,7 @@ import {
 interface Props {
   open: boolean;
   onClose: () => void;
+  onCheckUpdates?: () => void;
 }
 
 export const PulseTuneLogo: React.FC<{ size?: number }> = ({ size = 40 }) => (
@@ -50,7 +51,7 @@ export const PulseTuneLogo: React.FC<{ size?: number }> = ({ size = 40 }) => (
   </svg>
 );
 
-export const DeveloperInfoDialog: React.FC<Props> = ({ open, onClose }) => {
+export const DeveloperInfoDialog: React.FC<Props> = ({ open, onClose, onCheckUpdates }) => {
   const openLink = (url: string) => {
     window.pulseApi.openExternal(url);
   };
@@ -76,7 +77,7 @@ export const DeveloperInfoDialog: React.FC<Props> = ({ open, onClose }) => {
               <Typography variant="h6" lineHeight={1.2}>
                 PulseTune
               </Typography>
-              <Chip label="v1.4.0" size="small" color="primary" variant="outlined" />
+              <Chip label="v1.5.0" size="small" color="primary" variant="outlined" />
             </Stack>
             <Typography variant="caption" color="text.secondary">
               Precision Windows Performance & System Maintenance Suite
@@ -183,7 +184,12 @@ export const DeveloperInfoDialog: React.FC<Props> = ({ open, onClose }) => {
         </Paper>
       </DialogContent>
 
-      <DialogActions sx={{ px: 3, pb: 2 }}>
+      <DialogActions sx={{ px: 3, pb: 2, justifyContent: 'space-between' }}>
+        {onCheckUpdates ? (
+          <Button variant="outlined" size="small" onClick={onCheckUpdates}>
+            Check for Updates
+          </Button>
+        ) : <Box />}
         <Button variant="contained" onClick={onClose}>
           Close
         </Button>

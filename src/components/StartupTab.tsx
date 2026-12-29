@@ -11,7 +11,7 @@ import {
   Divider,
   Alert
 } from '@mui/material';
-import { Power, RefreshCw, Lock } from 'lucide-react';
+import { Power, RefreshCw, Shield, User } from 'lucide-react';
 import { StartupItem } from '../types';
 
 interface Props {
@@ -57,9 +57,10 @@ export const StartupTab: React.FC<Props> = ({
       {!isAdmin && (
         <Alert
           severity="info"
+          icon={<User size={18} />}
           sx={{ borderRadius: 3 }}
           action={
-            <Button size="small" variant="outlined" color="inherit" startIcon={<Lock size={14} />} onClick={onRelaunchAdmin}>
+            <Button size="small" variant="outlined" color="inherit" startIcon={<Shield size={14} />} onClick={onRelaunchAdmin}>
               Run as Admin
             </Button>
           }

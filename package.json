@@ -1,6 +1,6 @@
 {
   "name": "pulsetune",
-  "version": "1.4.0",
+  "version": "1.5.0",
   "description": "Precision Windows Performance & System Maintenance Dashboard by NIHAR TECHNOLOGIES",
   "author": {
     "name": "Tanym Barakah",
@@ -16,6 +16,7 @@
     "start": "electron .",
     "build:portable": "vite build && electron-builder --win portable --x64",
     "build:all": "vite build && electron-builder --win portable msi --x64",
+    "build:store": "vite build && electron-builder --win appx --x64",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
@@ -79,6 +80,15 @@
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
       "shortcutName": "PulseTune"
+    },
+    "appx": {
+      "applicationId": "PulseTune",
+      "identityName": "NIHARTECHNOLOGIES.PulseTune",
+      "publisher": "CN=NIHAR TECHNOLOGIES",
+      "publisherDisplayName": "NIHAR TECHNOLOGIES",
+      "displayName": "PulseTune",
+      "backgroundColor": "#0d1118",
+      "artifactName": "PulseTune-${version}-Store.msix"
     }
   }
 }

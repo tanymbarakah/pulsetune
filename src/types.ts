@@ -230,8 +230,124 @@ export interface AppPurgeResult {
   timestamp: string;
 }
 
+export interface LiveTelemetry {
+  cpuLoad: number;
+  cpuTempC: number | null;
+  cpuTempSource?: string;
+  cpuTempNeedsAdmin?: boolean;
+  gpuName: string;
+  gpuLoad: number;
+  gpuTempC: number | null;
+  isIntegratedGpu: boolean;
+  tempSource: string;
+  netDownKB: number;
+  netUpKB: number;
+  adapterName: string;
+}
+
+export interface FolderSpaceItem {
+  name: string;
+  path: string;
+  isDir: boolean;
+  sizeMB: number;
+  files: number;
+  truncated: boolean;
+}
+
+export interface FolderSpaceResult {
+  currentPath: string;
+  parentPath: string | null;
+  totalMB: number;
+  items: FolderSpaceItem[];
+}
+
+export interface DuplicateGroup {
+  hash: string;
+  sizeMB: number;
+  files: { path: string; name: string; modified: string; isOriginal: boolean }[];
+}
+
+export interface EmptyShortcutScan {
+  emptyFolders: { path: string; drive: string }[];
+  brokenShortcuts: { path: string; name: string; missingTarget: string }[];
+}
+
+export interface CuratedService {
+  name: string;
+  label: string;
+  displayName: string;
+  desc: string;
+  safeMode: 'Disabled' | 'Manual';
+  state: string;
+  startMode: string;
+}
+
+export interface AppxAppItem {
+  name: string;
+  packageFullName: string;
+  publisher: string;
+  version: string;
+}
+
+export interface PrivacySettings {
+  adIdDisabled: boolean;
+  tailoredDisabled: boolean;
+  bingSearchDisabled: boolean;
+  feedbackDisabled: boolean;
+  activityHistoryDisabled: boolean;
+  telemetryMinimized: boolean;
+}
+
+export interface ContextMenuHandlerItem {
+  id: string;
+  name: string;
+  scope: string;
+  clsid: string;
+  enabled: boolean;
+}
+
+export interface NetworkAdapterItem {
+  name: string;
+  description: string;
+  ifIndex: number;
+  linkSpeed: string;
+  ip: string;
+  dns: string[];
+}
+
+export interface PingResult {
+  ok: boolean;
+  host: string;
+  avgMs?: number;
+  minMs?: number;
+  maxMs?: number;
+  samples?: number[];
+  message?: string;
+}
+
+export interface HardwareDetails {
+  motherboard: string;
+  biosVersion: string;
+  cpu: { name: string; cores: number; threads: number; maxClockMHz: number; socket: string };
+  gpus: { name: string; driverVersion: string; vramGB: number; resolution: string }[];
+  ramSticks: { slot: string; manufacturer: string; capacityGB: number; speedMHz: number; partNumber: string }[];
+  disks: {
+    model: string;
+    mediaType: string;
+    busType: string;
+    sizeGB: number;
+    health: string;
+    temperatureC: number | null;
+    wearPercent: number | null;
+    powerOnHours: number | null;
+    readErrors: number;
+  }[];
+  battery: { present: boolean; chargePercent: number; status: string; name: string };
+}
+
 export interface PulseApi {
   getOverview: () => Promise<SystemOverview>;
+  getLiveTelemetry: () => Promise<LiveTelemetry>;
   scanCleanup: () => Promise<CleanupScanResult>;
   runCleanup: (ids: string[]) => Promise<CleanupRunResult>;
   runHardCleanup: (opts: HardCleanupOptions) => Promise<HardCleanupResult>;
@@ -256,7 +372,36 @@ export interface PulseApi {
     filePaths: string[];
     registryItems: LeftoverRegistryItem[];
     createRestorePoint: boolean;
-  }) => Promise<AppPurgeResult>;
+    installLocation?: string;
+    appName?: string;
+  }) => Promise<AppPurgeResult & { stoppedProcesses?: number }>;
+  listAppxApps: () => Promise<{ apps: AppxAppItem[] }>;
+  removeAppxApp: (packageFullName: string) => Promise<{ ok: boolean; message: string }>;
+  analyzeFolderSpace: (targetDir: string) => Promise<FolderSpaceResult>;
+  scanDuplicateFiles: (drives: string[], minSizeMB: number) => Promise<{ groups: DuplicateGroup[]; wastedMB: number; scannedFiles: number }>;
+  scanEmptyAndShortcuts: (drives: string[]) => Promise<EmptyShortcutScan>;
+  deleteEmptyAndShortcuts: (folders: string[], shortcuts: string[]) => Promise<{ removedFolders: number; removedShortcuts: number }>;
+  listCuratedServices: () => Promise<{ services: CuratedService[] }>;
+  setServiceMode: (name: string, mode: 'Disabled' | 'Manual' | 'Automatic') => Promise<{ ok: boolean; requiresAdmin?: boolean; message: string }>;
+  getPrivacySettings: () => Promise<PrivacySettings>;
+  setPrivacySetting: (key: string, enable: boolean) => Promise<{ ok: boolean; requiresAdmin?: boolean; message?: string }>;
+  listContextMenuHandlers: () => Promise<{ items: ContextMenuHandlerItem[] }>;
+  toggleContextMenuHandler: (regPath: string, enable: boolean) => Promise<{ ok: boolean; enabled?: boolean; requiresAdmin?: boolean; message?: string }>;
+  getNetworkStatus: () => Promise<{ adapters: NetworkAdapterItem[] }>;
+  setAdapterDns: (ifIndex: number, preset: string) => Promise<{ ok: boolean; requiresAdmin?: boolean; message: string }>;
+  runPingTest: (host: string) => Promise<PingResult>;
+  resetNetworkStack: () => Promise<{ ok: boolean; requiresAdmin?: boolean; output: string }>;
+  getHardwareDetails: () => Promise<HardwareDetails>;
+  toggleFocusBoost: (args: {
+    enable: boolean;
+    previousPowerPlanGuid?: string | null;
+    customTargets?: string[];
+    whitelist?: string[];
+  }) => Promise<{ active: boolean; previousPowerPlanGuid?: string; activePowerPlan?: string; killedCount?: number; freedRamMB?: number }>;
+  setMinimizeToTray: (enabled: boolean) => Promise<{ minimizeToTray: boolean }>;
+  getMinimizeToTray: () => Promise<{ minimizeToTray: boolean }>;
+  quitApp: () => Promise<void>;
+  onTrayActionComplete: (cb: (data: { type: string; freedMB: number }) => void) => () => void;
   getTheme: () => Promise<{ shouldUseDarkColors: boolean; themeSource: ThemeMode }>;
   setTheme: (mode: ThemeMode) => Promise<{ shouldUseDarkColors: boolean; themeSource: ThemeMode }>;
   onSystemThemeUpdated: (cb: (data: { shouldUseDarkColors: boolean; themeSource: ThemeMode }) => void) => () => void;

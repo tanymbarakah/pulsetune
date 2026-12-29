@@ -19,7 +19,9 @@ import {
   TableCell,
   TableContainer,
   TableHead,
-  TableRow
+  TableRow,
+  Tabs,
+  Tab
 } from '@mui/material';
 import {
   Zap,
@@ -27,10 +29,12 @@ import {
   ShieldCheck,
   XCircle,
   Plus,
-  Lock,
-  ShieldAlert
+  Shield,
+  ShieldAlert,
+  Wrench
 } from 'lucide-react';
 import { TaskScanResult } from '../types';
+import { ServicesPanel } from './ServicesPanel';
 
 interface Props {
   taskData: TaskScanResult | null;
@@ -50,6 +54,8 @@ interface Props {
   onAddCustomTarget: (name: string) => void;
   onRemoveCustomTarget: (name: string) => void;
   onRelaunchAdmin: () => void;
+  onNotify: (msg: string, severity?: 'success' | 'info' | 'warning' | 'error') => void;
+  onLogHistory: (title: string, details: string) => void;
 }
 
 export const TaskKillerTab: React.FC<Props> = ({
@@ -69,8 +75,11 @@ export const TaskKillerTab: React.FC<Props> = ({
   onRemoveWhitelist,
   onAddCustomTarget,
   onRemoveCustomTarget,
-  onRelaunchAdmin
+  onRelaunchAdmin,
+  onNotify,
+  onLogHistory
 }) => {
+  const [subTab, setSubTab] = useState(0);
   const [newTarget, setNewTarget] = useState('');
   const [newWhite, setNewWhite] = useState('');
 
@@ -79,6 +88,26 @@ export const TaskKillerTab: React.FC<Props> = ({
 
   return (
     <Stack spacing={2.5}>
+      <Card>
+        <CardContent sx={{ px: 2.5, py: 1.25 }}>
+          <Tabs value={subTab} onChange={(_e, v) => setSubTab(v)}>
+            <Tab icon={<Zap size={15} />} iconPosition="start" label="Auto Task Killer" />
+            <Tab icon={<Wrench size={15} />} iconPosition="start" label="Windows Services Optimizer" />
+          </Tabs>
+        </CardContent>
+      </Card>
+
+      {subTab === 1 && (
+        <ServicesPanel
+          isAdmin={isAdmin}
+          onRelaunchAdmin={onRelaunchAdmin}
+          onNotify={onNotify}
+          onLogHistory={onLogHistory}
+        />
+      )}
+
+      {subTab === 0 && (
+        <>
       {/* Auto-Guard Controller Card */}
       <Card
         sx={(theme) => ({
@@ -182,7 +211,7 @@ export const TaskKillerTab: React.FC<Props> = ({
         sx={{ borderRadius: 3 }}
         action={
           !isAdmin ? (
-            <Button size="small" variant="outlined" color="inherit" startIcon={<Lock size={14} />} onClick={onRelaunchAdmin}>
+            <Button size="small" variant="outlined" color="inherit" startIcon={<Shield size={14} />} onClick={onRelaunchAdmin}>
               Enable Admin Mode
             </Button>
           ) : undefined
@@ -402,6 +431,8 @@ export const TaskKillerTab: React.FC<Props> = ({
           </TableContainer>
         </CardContent>
       </Card>
+        </>
+      )}
     </Stack>
   );
 };

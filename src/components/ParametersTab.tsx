@@ -10,7 +10,9 @@ import {
   Slider,
   Chip,
   Alert,
-  Grid2 as Grid
+  Grid2 as Grid,
+  Tabs,
+  Tab
 } from '@mui/material';
 import {
   Gauge,
@@ -21,10 +23,13 @@ import {
   RotateCcw,
   ShieldCheck,
   CheckCircle2,
-  BookmarkCheck,
-  RefreshCw
+  ArchiveRestore,
+  RefreshCw,
+  Shield,
+  Sliders
 } from 'lucide-react';
 import { SystemOverview } from '../types';
+import { PrivacyAndContextPanel } from './PrivacyAndContextPanel';
 
 interface Props {
   overview: SystemOverview | null;
@@ -37,6 +42,9 @@ interface Props {
   onRefreshOverview: () => void;
   onResetAll: () => void;
   onCreateRestorePoint: () => void;
+  onRelaunchAdmin: () => void;
+  onNotify: (msg: string, severity?: 'success' | 'info' | 'warning' | 'error') => void;
+  onLogHistory: (title: string, details: string) => void;
 }
 
 export const ParametersTab: React.FC<Props> = ({
@@ -49,8 +57,12 @@ export const ParametersTab: React.FC<Props> = ({
   onSetPowerPlan,
   onRefreshOverview,
   onResetAll,
-  onCreateRestorePoint
+  onCreateRestorePoint,
+  onRelaunchAdmin,
+  onNotify,
+  onLogHistory
 }) => {
+  const [subTab, setSubTab] = useState(0);
   const [delayVal, setDelayVal] = useState<number>(overview?.tweaks.menuShowDelay ?? 0);
 
   useEffect(() => {
@@ -61,6 +73,38 @@ export const ParametersTab: React.FC<Props> = ({
 
   return (
     <Stack spacing={2.5}>
+      <Card>
+        <CardContent sx={{ px: 2.5, py: 1.25 }}>
+          <Tabs value={subTab} onChange={(_e, v) => setSubTab(v)}>
+            <Tab icon={<Sliders size={15} />} iconPosition="start" label="Responsiveness & Power" />
+            <Tab icon={<Shield size={15} />} iconPosition="start" label="Privacy & Telemetry Shield" />
+            <Tab icon={<MousePointerClick size={15} />} iconPosition="start" label="Context Menu Manager" />
+          </Tabs>
+        </CardContent>
+      </Card>
+
+      {subTab === 1 && (
+        <PrivacyAndContextPanel
+          mode="privacy"
+          isAdmin={Boolean(overview?.isAdmin)}
+          onRelaunchAdmin={onRelaunchAdmin}
+          onNotify={onNotify}
+          onLogHistory={onLogHistory}
+        />
+      )}
+
+      {subTab === 2 && (
+        <PrivacyAndContextPanel
+          mode="contextMenu"
+          isAdmin={Boolean(overview?.isAdmin)}
+          onRelaunchAdmin={onRelaunchAdmin}
+          onNotify={onNotify}
+          onLogHistory={onLogHistory}
+        />
+      )}
+
+      {subTab === 0 && (
+        <>
       {/* Smooth Animation Guarantee Banner */}
       <Alert
         severity="success"
@@ -72,7 +116,7 @@ export const ParametersTab: React.FC<Props> = ({
               size="small"
               variant="outlined"
               color="inherit"
-              startIcon={<BookmarkCheck size={14} />}
+              startIcon={<ArchiveRestore size={14} />}
               disabled={busyAction !== null}
               onClick={onCreateRestorePoint}
             >
@@ -365,6 +409,8 @@ export const ParametersTab: React.FC<Props> = ({
           )}
         </CardContent>
       </Card>
+        </>
+      )}
     </Stack>
   );
 };

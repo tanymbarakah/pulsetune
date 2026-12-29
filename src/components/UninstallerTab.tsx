@@ -43,14 +43,17 @@ import {
   ShieldAlert,
   ShieldCheck,
   CheckCircle2,
-  Lock,
+  Shield,
+  User,
   X,
   Play,
-  SkipForward
+  SkipForward,
+  ShoppingBag
 } from 'lucide-react';
 import {
   AppLeftoverScan,
   AppPurgeResult,
+  AppxAppItem,
   InstalledApp,
   LeftoverRegistryItem
 } from '../types';
@@ -80,6 +83,12 @@ export const UninstallerTab: React.FC<Props> = ({
   onLogHistory,
   onNotify
 }) => {
+  const [mainSubTab, setMainSubTab] = useState(0);
+  const [appxApps, setAppxApps] = useState<AppxAppItem[]>([]);
+  const [loadingAppx, setLoadingAppx] = useState(false);
+  const [removingAppx, setRemovingAppx] = useState<string | null>(null);
+  const [appxQuery, setAppxQuery] = useState('');
+
   const [query, setQuery] = useState('');
   const [scopeFilter, setScopeFilter] = useState<'all' | 'user' | 'system'>('all');
   const [sortBy, setSortBy] = useState<'name' | 'size' | 'date'>('name');
@@ -170,16 +179,46 @@ export const UninstallerTab: React.FC<Props> = ({
     }
   };
 
+  const loadAppxApps = async () => {
+    setLoadingAppx(true);
+    try {
+      const res = await window.pulseApi.listAppxApps();
+      setAppxApps(res.apps || []);
+    } catch (err: unknown) {
+      onNotify(`Store apps scan error: ${(err as Error).message}`, 'error');
+    } finally {
+      setLoadingAppx(false);
+    }
+  };
+
+  const handleRemoveAppx = async (item: AppxAppItem) => {
+    setRemovingAppx(item.packageFullName);
+    try {
+      const res = await window.pulseApi.removeAppxApp(item.packageFullName);
+      if (res.ok) {
+        onLogHistory(`Removed Store App: ${item.name}`, `Package: ${item.packageFullName}`);
+        onNotify(`Removed ${item.name} successfully`, 'success');
+        setAppxApps((prev) => prev.filter((a) => a.packageFullName !== item.packageFullName));
+      } else {
+        onNotify(res.message || 'Could not remove Store app', 'warning');
+      }
+    } finally {
+      setRemovingAppx(null);
+    }
+  };
+
   const handlePurgeSelected = async () => {
     if (!targetApp || !leftovers) return;
     setWorking(true);
-    setStepStatusMsg('Permanently removing selected leftover folders, data, and registry settings...');
+    setStepStatusMsg('Stopping running app processes and permanently purging leftover folders, data, and registry settings...');
     try {
       const regToDelete: LeftoverRegistryItem[] = leftovers.registry.filter((r) => selectedRegIds.includes(r.id));
       const res = await window.pulseApi.purgeAppLeftovers({
         filePaths: selectedFiles,
         registryItems: regToDelete,
-        createRestorePoint: isAdmin && createRestorePoint
+        createRestorePoint: isAdmin && createRestorePoint,
+        installLocation: targetApp.installLocation,
+        appName: targetApp.name
       });
       setPurgeResult(res);
       setStep(2);
@@ -218,6 +257,94 @@ export const UninstallerTab: React.FC<Props> = ({
 
   return (
     <Stack spacing={2.5}>
+      <Card>
+        <CardContent sx={{ px: 2.5, py: 1.25 }}>
+          <Tabs
+            value={mainSubTab}
+            onChange={(_e, v) => {
+              setMainSubTab(v);
+              if (v === 1 && appxApps.length === 0) loadAppxApps();
+            }}
+          >
+            <Tab icon={<PackageX size={15} />} iconPosition="start" label={`Desktop Apps (${apps.length})`} />
+            <Tab icon={<ShoppingBag size={15} />} iconPosition="start" label="Windows Store Bloatware (AppX)" />
+          </Tabs>
+        </CardContent>
+      </Card>
+
+      {mainSubTab === 1 && (
+        <Stack spacing={2}>
+          <Card>
+            <CardContent sx={{ p: 2.5 }}>
+              <Stack direction={{ xs: 'column', sm: 'row' }} justifyContent="space-between" alignItems={{ xs: 'flex-start', sm: 'center' }} spacing={1.5}>
+                <Box>
+                  <Typography variant="subtitle1" fontWeight={700}>Windows Store (AppX / UWP) Bloatware Remover</Typography>
+                  <Typography variant="caption" color="text.secondary">
+                    Safely removes pre-installed Windows Store apps while permanently protecting Microsoft Store, Terminal, Paint, Calculator & system codecs
+                  </Typography>
+                </Box>
+                <Button variant="outlined" size="small" startIcon={<RefreshCw size={14} />} onClick={loadAppxApps} disabled={loadingAppx}>
+                  {loadingAppx ? 'Scanning...' : 'Refresh Store Apps'}
+                </Button>
+              </Stack>
+              <TextField
+                size="small"
+                fullWidth
+                placeholder="Search Store apps (e.g. Clipchamp, Bing, Xbox, Solitaire)..."
+                value={appxQuery}
+                onChange={(e) => setAppxQuery(e.target.value)}
+                sx={{ mt: 2 }}
+              />
+            </CardContent>
+          </Card>
+
+          {loadingAppx && <LinearProgress />}
+
+          <Card>
+            <CardContent sx={{ p: 2.5 }}>
+              <TableContainer sx={{ maxHeight: 440 }}>
+                <Table size="small" stickyHeader>
+                  <TableHead>
+                    <TableRow>
+                      <TableCell>Package Name</TableCell>
+                      <TableCell>Version</TableCell>
+                      <TableCell align="right">Action</TableCell>
+                    </TableRow>
+                  </TableHead>
+                  <TableBody>
+                    {appxApps
+                      .filter((a) => !appxQuery.trim() || a.name.toLowerCase().includes(appxQuery.trim().toLowerCase()))
+                      .map((a) => (
+                        <TableRow key={a.packageFullName} hover>
+                          <TableCell>
+                            <Typography variant="body2" fontWeight={600}>{a.name}</Typography>
+                            <Typography variant="caption" color="text.secondary">{a.packageFullName}</Typography>
+                          </TableCell>
+                          <TableCell><Typography variant="caption">{a.version}</Typography></TableCell>
+                          <TableCell align="right">
+                            <Button
+                              size="small"
+                              variant="outlined"
+                              color="error"
+                              startIcon={<Trash2 size={14} />}
+                              disabled={removingAppx !== null}
+                              onClick={() => handleRemoveAppx(a)}
+                            >
+                              {removingAppx === a.packageFullName ? 'Removing...' : 'Remove'}
+                            </Button>
+                          </TableCell>
+                        </TableRow>
+                      ))}
+                  </TableBody>
+                </Table>
+              </TableContainer>
+            </CardContent>
+          </Card>
+        </Stack>
+      )}
+
+      {mainSubTab === 0 && (
+        <>
       {/* Header & Controls Card */}
       <Card>
         <CardContent sx={{ p: 2.5 }}>
@@ -314,10 +441,10 @@ export const UninstallerTab: React.FC<Props> = ({
       {!isAdmin && (
         <Alert
           severity="info"
-          icon={<Lock size={18} />}
+          icon={<User size={18} />}
           sx={{ borderRadius: 3 }}
           action={
-            <Button size="small" variant="outlined" color="inherit" startIcon={<Lock size={14} />} onClick={onRelaunchAdmin}>
+            <Button size="small" variant="outlined" color="inherit" startIcon={<Shield size={14} />} onClick={onRelaunchAdmin}>
               Run as Admin
             </Button>
           }
@@ -703,6 +830,8 @@ export const UninstallerTab: React.FC<Props> = ({
           </Stack>
         </DialogActions>
       </Dialog>
+        </>
+      )}
     </Stack>
   );
 };

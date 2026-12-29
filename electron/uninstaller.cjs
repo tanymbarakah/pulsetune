@@ -352,12 +352,16 @@ async function scanAppLeftovers(app) {
     addFileItem(loc, 'Install Folder', true);
   }
 
-  // 2. Scan AppData (Roaming, Local, Local\Programs), ProgramData, Program Files, Start Menu, Desktop
+  // 2. Scan AppData (Roaming, Local, LocalLow, Local\Programs), ProgramData, Temp, Program Files, Start Menu, Desktop & ALL drives
+  const localLow = path.join(home, 'AppData', 'LocalLow');
+  const userTemp = process.env.TEMP || path.join(localApp, 'Temp');
   const scanRoots = [
     { dir: roamingApp, category: 'AppData (Roaming Settings)', defaultSel: true },
     { dir: localApp, category: 'AppData (Local Cache/Data)', defaultSel: true },
+    { dir: localLow, category: 'AppData (LocalLow Data)', defaultSel: true },
     { dir: path.join(localApp, 'Programs'), category: 'User Programs Folder', defaultSel: true },
     { dir: programData, category: 'ProgramData (Shared Config)', defaultSel: true },
+    { dir: userTemp, category: 'Temp Leftovers', defaultSel: true },
     { dir: 'C:\\Program Files', category: 'Program Files Leftover', defaultSel: true },
     { dir: 'C:\\Program Files (x86)', category: 'Program Files (x86) Leftover', defaultSel: true },
     { dir: path.join(roamingApp, 'Microsoft', 'Windows', 'Start Menu', 'Programs'), category: 'Start Menu Shortcut', defaultSel: true },
@@ -365,6 +369,14 @@ async function scanAppLeftovers(app) {
     { dir: path.join(home, 'Desktop'), category: 'Desktop Shortcut', defaultSel: true },
     { dir: path.join(home, 'Documents'), category: 'User Documents Data (Review)', defaultSel: false }
   ];
+
+  // Also scan other attached drives (D:\, E:\, F:\, G:\...) top-level for custom-installed folders
+  for (const letter of ['D', 'E', 'F', 'G', 'H']) {
+    const drvRoot = `${letter}:\\`;
+    if (fs.existsSync(drvRoot)) {
+      scanRoots.push({ dir: drvRoot, category: `${letter}: Drive App Folder`, defaultSel: true });
+    }
+  }
 
   const matchesToken = (entryName) => {
     const low = entryName.toLowerCase().replace(/\.lnk$/i, '');
@@ -585,17 +597,42 @@ function forceDeletePathSync(targetPath) {
   return { freedBytes, ok: !fs.existsSync(targetPath) };
 }
 
-async function purgeAppLeftovers({ filePaths = [], registryItems = [], createRestorePoint = false }) {
+async function purgeAppLeftovers({ filePaths = [], registryItems = [], createRestorePoint = false, installLocation = '', appName = '' }) {
   const failed = [];
   let filesRemovedCount = 0;
   let totalFreedBytes = 0;
   let registryRemovedCount = 0;
   let restorePointCreated = false;
+  let stoppedProcesses = 0;
 
   if (createRestorePoint) {
     try {
       const rp = await optimizer.runAdminMaintenance('restore_point');
       restorePointCreated = Boolean(rp.ok);
+    } catch {}
+  }
+
+  // 0. Stop any running processes whose executable lives inside the app's install folder so locked files unlock completely
+  const normInst = normalizePath(installLocation).toLowerCase();
+  if (normInst && normInst.length >= 6 && isSafeToDeletePath(normInst)) {
+    try {
+      const stopPs = String.raw`
+$targetDir = '__DIR__'
+$killed = 0
+Get-Process -ErrorAction SilentlyContinue | ForEach-Object {
+  try {
+    $p = "$($_.Path)".ToLower()
+    if ($p -and $p.StartsWith($targetDir) -and $_.ProcessName -notmatch 'PulseTune|explorer|Antigravity') {
+      Stop-Process -Id $_.Id -Force -ErrorAction SilentlyContinue
+      $killed++
+    }
+  } catch {}
+}
+if ($killed -gt 0) { Start-Sleep -Milliseconds 900 }
+@{ killed = $killed } | ConvertTo-Json -Compress
+`.replace('__DIR__', normInst.replace(/'/g, "''"));
+      const kRes = await optimizer.runPowerShellJson(stopPs, 15000);
+      stoppedProcesses = Number(kRes.killed) || 0;
     } catch {}
   }
 
@@ -669,6 +706,7 @@ foreach ($it in $items) {
     filesRemovedCount,
     freedMB: Number((totalFreedBytes / (1024 * 1024)).toFixed(2)),
     registryRemovedCount,
+    stoppedProcesses,
     restorePointCreated,
     failed,
     timestamp: new Date().toISOString()

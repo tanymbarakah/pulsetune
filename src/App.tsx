@@ -7,10 +7,7 @@ import {
   Typography,
   IconButton,
   Button,
-  Chip,
   Tooltip,
-  ToggleButtonGroup,
-  ToggleButton,
   Snackbar,
   Alert,
   List,
@@ -26,17 +23,15 @@ import {
   Sliders,
   Zap,
   Power,
-  FileSearch,
   Shield,
   History,
   Info,
-  Sun,
-  Moon,
-  Monitor,
-  Lock,
+  User,
   ShieldCheck,
-  ArrowUpCircle,
-  PackageX
+  ArrowUp,
+  PackageX,
+  Wifi,
+  Server
 } from 'lucide-react';
 import { buildPulseTheme } from './theme';
 import {
@@ -45,6 +40,7 @@ import {
   HistoryEntry,
   InstalledApp,
   LargeJunkFile,
+  LiveTelemetry,
   StartupItem,
   SystemOverview,
   TaskScanResult,
@@ -53,29 +49,32 @@ import {
   UpdateInfo,
   UpdateProgress
 } from './types';
-import { DeveloperInfoDialog, PulseTuneLogo } from './components/DeveloperInfoDialog';
+import { DeveloperInfoDialog } from './components/DeveloperInfoDialog';
 import { HardCleanupDialog } from './components/HardCleanupDialog';
 import { UpdateDialog } from './components/UpdateDialog';
+import { AnimatedThemeToggle } from './components/AnimatedThemeToggle';
 import { DashboardTab } from './components/DashboardTab';
 import { CleanupTab } from './components/CleanupTab';
 import { ParametersTab } from './components/ParametersTab';
 import { TaskKillerTab } from './components/TaskKillerTab';
 import { StartupTab } from './components/StartupTab';
-import { LargeFilesTab } from './components/LargeFilesTab';
+import { UninstallerTab } from './components/UninstallerTab';
+import { NetworkTab } from './components/NetworkTab';
+import { HardwareTab } from './components/HardwareTab';
 import { AdminTab } from './components/AdminTab';
 import { HistoryTab } from './components/HistoryTab';
-import { UninstallerTab } from './components/UninstallerTab';
 
 const NAV_ITEMS = [
-  { id: 'dashboard', label: 'Dashboard', icon: <Activity size={19} /> },
-  { id: 'cleanup', label: 'Cleanup & Browsers', icon: <Trash2 size={19} /> },
-  { id: 'parameters', label: 'Parameters & Tweaks', icon: <Sliders size={19} /> },
-  { id: 'tasks', label: 'Auto Task Killer', icon: <Zap size={19} /> },
-  { id: 'startup', label: 'Startup Manager', icon: <Power size={19} /> },
-  { id: 'uninstaller', label: 'Deep Uninstaller', icon: <PackageX size={19} /> },
-  { id: 'largefiles', label: 'Large Junk Finder', icon: <FileSearch size={19} /> },
-  { id: 'admin', label: 'Admin Maintenance', icon: <Shield size={19} /> },
-  { id: 'history', label: 'History & Reports', icon: <History size={19} /> }
+  { id: 'dashboard', label: 'Dashboard', icon: <Activity size={18} /> },
+  { id: 'cleanup', label: 'Cleanup & Storage', icon: <Trash2 size={18} /> },
+  { id: 'parameters', label: 'Parameters & Privacy', icon: <Sliders size={18} /> },
+  { id: 'tasks', label: 'Tasks & Services', icon: <Zap size={18} /> },
+  { id: 'startup', label: 'Startup Manager', icon: <Power size={18} /> },
+  { id: 'uninstaller', label: 'Deep Uninstaller', icon: <PackageX size={18} /> },
+  { id: 'network', label: 'Network Toolkit', icon: <Wifi size={18} /> },
+  { id: 'hardware', label: 'Hardware & Health', icon: <Server size={18} /> },
+  { id: 'admin', label: 'Admin & Tray', icon: <Shield size={18} /> },
+  { id: 'history', label: 'History & Reports', icon: <History size={18} /> }
 ];
 
 function loadLS<T>(key: string, fallback: T): T {
@@ -103,6 +102,7 @@ export default function App() {
   const [updateError, setUpdateError] = useState<string | null>(null);
 
   const [overview, setOverview] = useState<SystemOverview | null>(null);
+  const [telemetry, setTelemetry] = useState<LiveTelemetry | null>(null);
   const [scan, setScan] = useState<CleanupScanResult | null>(null);
   const [taskData, setTaskData] = useState<TaskScanResult | null>(null);
   const [startupItems, setStartupItems] = useState<StartupItem[]>([]);
@@ -116,6 +116,11 @@ export default function App() {
   const [scanningLarge, setScanningLarge] = useState(false);
   const [busyAction, setBusyAction] = useState<string | null>(null);
 
+  // Focus Boost & Tray State
+  const [focusBoostActive, setFocusBoostActive] = useState(false);
+  const [prevPowerPlanGuid, setPrevPowerPlanGuid] = useState<string | null>(null);
+  const [minimizeToTray, setMinimizeToTray] = useState<boolean>(() => loadLS('pt_min_tray', true));
+
   // Persistent Automation Settings
   const [autoTaskGuard, setAutoTaskGuard] = useState<boolean>(() => loadLS('pt_auto_task', false));
   const [autoTaskIntervalSec, setAutoTaskIntervalSec] = useState<number>(() => loadLS('pt_auto_task_sec', 60));
@@ -126,6 +131,9 @@ export default function App() {
   const [autoBrowserClean, setAutoBrowserClean] = useState<boolean>(() => loadLS('pt_auto_browser', false));
   const [autoBrowserIntervalMin, setAutoBrowserIntervalMin] = useState<number>(() => loadLS('pt_auto_browser_min', 60));
   const [lastAutoBrowserClean, setLastAutoBrowserClean] = useState<string | null>(() => loadLS('pt_last_auto_browser', null));
+
+  const [scheduledMaint, setScheduledMaint] = useState<'off' | 'daily' | 'weekly'>(() => loadLS('pt_sched_maint', 'off'));
+  const [lastScheduledMaint, setLastScheduledMaint] = useState<string | null>(() => loadLS('pt_last_sched_maint', null));
 
   const [history, setHistory] = useState<HistoryEntry[]>(() => loadLS('pt_history', []));
   const [toast, setToast] = useState<{ open: boolean; message: string; severity: 'success' | 'info' | 'warning' | 'error' }>({
@@ -157,77 +165,47 @@ export default function App() {
     []
   );
 
-  // Sync adaptive & forced theme with Electron nativeTheme + OS preference
+  // Sync adaptive & forced theme with Electron nativeTheme
   useEffect(() => {
     localStorage.setItem('pt_theme', JSON.stringify(themeMode));
-    window.pulseApi.setTheme(themeMode).then((res) => {
-      setSystemDark(res.shouldUseDarkColors);
-    }).catch(() => {});
+    window.pulseApi.setTheme(themeMode).then((res) => setSystemDark(res.shouldUseDarkColors)).catch(() => {});
   }, [themeMode]);
 
   useEffect(() => {
     window.pulseApi.getTheme().then((res) => setSystemDark(res.shouldUseDarkColors)).catch(() => {});
-    const unsub = window.pulseApi.onSystemThemeUpdated((data) => {
-      setSystemDark(data.shouldUseDarkColors);
-    });
+    const unsub = window.pulseApi.onSystemThemeUpdated((data) => setSystemDark(data.shouldUseDarkColors));
     return unsub;
   }, []);
 
-  // Listen to background GitHub update checks, desktop toast clicks & download progress
+  // Sync System Tray minimize preference
   useEffect(() => {
-    const u1 = window.pulseApi.onUpdateStatus((info) => {
-      setUpdateInfo(info);
-    });
+    localStorage.setItem('pt_min_tray', JSON.stringify(minimizeToTray));
+    window.pulseApi.setMinimizeToTray(minimizeToTray).catch(() => {});
+  }, [minimizeToTray]);
+
+  // Listen to background GitHub update checks, desktop toast clicks, download progress & tray actions
+  useEffect(() => {
+    const u1 = window.pulseApi.onUpdateStatus((info) => setUpdateInfo(info));
     const u2 = window.pulseApi.onOpenUpdateDialog((info) => {
       setUpdateInfo(info);
       setUpdateDialogOpen(true);
     });
-    const u3 = window.pulseApi.onUpdateProgress((prog) => {
-      setUpdateProgress(prog);
+    const u3 = window.pulseApi.onUpdateProgress((prog) => setUpdateProgress(prog));
+    const u4 = window.pulseApi.onTrayActionComplete((ev) => {
+      addHistory(
+        ev.type === 'ram' ? 'RAM Boost' : 'Cleanup',
+        ev.type === 'ram' ? 'Tray RAM Boost' : 'Tray Quick Cleanup',
+        `Triggered from Windows System Tray.`,
+        ev.freedMB
+      );
     });
-    return () => {
-      u1();
-      u2();
-      u3();
-    };
-  }, []);
-
-  const handleCheckUpdates = useCallback(async (openDialog = true) => {
-    if (openDialog) setUpdateDialogOpen(true);
-    setCheckingUpdate(true);
-    setUpdateError(null);
-    try {
-      const info = await window.pulseApi.checkForUpdates();
-      setUpdateInfo(info);
-      if (info.updateAvailable) {
-        notify(`PulseTune v${info.latestVersion} is available on GitHub!`, 'info');
-      }
-    } catch (err: unknown) {
-      setUpdateError((err as Error).message || 'Could not reach GitHub Releases.');
-    } finally {
-      setCheckingUpdate(false);
-    }
-  }, [notify]);
-
-  const handleInstallUpdate = async (asset: UpdateAsset) => {
-    setDownloadingUpdate(true);
-    setUpdateError(null);
-    setUpdateProgress({ stage: 'downloading', percent: 0, downloadedMB: 0, totalMB: asset.sizeMB });
-    try {
-      const res = await window.pulseApi.downloadAndInstallUpdate(asset, updateInfo?.checksumUrl || null);
-      if (res.ok) {
-        notify('Update downloaded & verified. Launching installer...', 'success');
-      }
-    } catch (err: unknown) {
-      setUpdateError((err as Error).message || 'Update download failed.');
-      setDownloadingUpdate(false);
-    }
-  };
+    return () => { u1(); u2(); u3(); u4(); };
+  }, [addHistory]);
 
   const isDark = themeMode === 'dark' ? true : themeMode === 'light' ? false : systemDark;
   const theme = useMemo(() => buildPulseTheme(isDark), [isDark]);
 
-  // Persist user preferences
+  // Persist user automation preferences
   useEffect(() => { localStorage.setItem('pt_auto_task', JSON.stringify(autoTaskGuard)); }, [autoTaskGuard]);
   useEffect(() => { localStorage.setItem('pt_auto_task_sec', JSON.stringify(autoTaskIntervalSec)); }, [autoTaskIntervalSec]);
   useEffect(() => { localStorage.setItem('pt_auto_killed', JSON.stringify(autoKilledTotal)); }, [autoKilledTotal]);
@@ -236,6 +214,8 @@ export default function App() {
   useEffect(() => { localStorage.setItem('pt_auto_browser', JSON.stringify(autoBrowserClean)); }, [autoBrowserClean]);
   useEffect(() => { localStorage.setItem('pt_auto_browser_min', JSON.stringify(autoBrowserIntervalMin)); }, [autoBrowserIntervalMin]);
   useEffect(() => { localStorage.setItem('pt_last_auto_browser', JSON.stringify(lastAutoBrowserClean)); }, [lastAutoBrowserClean]);
+  useEffect(() => { localStorage.setItem('pt_sched_maint', JSON.stringify(scheduledMaint)); }, [scheduledMaint]);
+  useEffect(() => { localStorage.setItem('pt_last_sched_maint', JSON.stringify(lastScheduledMaint)); }, [lastScheduledMaint]);
 
   const refreshOverview = useCallback(async () => {
     setLoadingOverview(true);
@@ -248,6 +228,13 @@ export default function App() {
       setLoadingOverview(false);
     }
   }, [notify]);
+
+  const refreshLiveTelemetry = useCallback(async () => {
+    try {
+      const t = await window.pulseApi.getLiveTelemetry();
+      setTelemetry(t);
+    } catch {}
+  }, []);
 
   const runScanCleanup = useCallback(async () => {
     setScanningCleanup(true);
@@ -293,21 +280,57 @@ export default function App() {
     }
   }, [notify]);
 
-  // Initial Load + Live Telemetry Polling (every 12s on dashboard)
+  // Initial Load
   useEffect(() => {
     refreshOverview();
+    refreshLiveTelemetry();
     runScanCleanup();
     runScanTasks();
     refreshStartup();
     refreshInstalledApps();
   }, []);
 
+  // Scheduled Auto-Maintenance check on launch
+  useEffect(() => {
+    if (scheduledMaint === 'off') return;
+    const intervalMs = scheduledMaint === 'daily' ? 24 * 60 * 60 * 1000 : 7 * 24 * 60 * 60 * 1000;
+    const lastTs = lastScheduledMaint ? new Date(lastScheduledMaint).getTime() : 0;
+    if (Date.now() - lastTs >= intervalMs) {
+      const timer = setTimeout(async () => {
+        try {
+          const s = await window.pulseApi.scanCleanup();
+          const ids = s.items.filter((i) => i.defaultSelected).map((i) => i.id);
+          const res = await window.pulseApi.runCleanup(ids);
+          setLastScheduledMaint(new Date().toISOString());
+          if (res.totalFreedMB > 0.1) {
+            addHistory('Cleanup', `Scheduled ${scheduledMaint} Maintenance`, `Automatically freed ${res.totalFreedMB} MB.`, res.totalFreedMB);
+            notify(`Scheduled maintenance freed ${res.totalFreedMB} MB`, 'info');
+            runScanCleanup();
+            refreshOverview();
+          }
+        } catch {}
+      }, 9000);
+      return () => clearTimeout(timer);
+    }
+  }, [scheduledMaint, lastScheduledMaint, addHistory, notify, runScanCleanup, refreshOverview]);
+
+  // Fast 5s Live CPU/GPU/Network polling on Dashboard & Network tabs
+  useEffect(() => {
+    const id = setInterval(() => {
+      if ((activeTab === 'dashboard' || activeTab === 'network') && !busyAction) {
+        refreshLiveTelemetry();
+      }
+    }, 5000);
+    return () => clearInterval(id);
+  }, [activeTab, busyAction, refreshLiveTelemetry]);
+
+  // Slower 15s Full Overview polling on Dashboard
   useEffect(() => {
     const id = setInterval(() => {
       if (activeTab === 'dashboard' && !busyAction) {
         window.pulseApi.getOverview().then(setOverview).catch(() => {});
       }
-    }, 12000);
+    }, 15000);
     return () => clearInterval(id);
   }, [activeTab, busyAction]);
 
@@ -334,7 +357,7 @@ export default function App() {
               `Automatically freed ${killRes.freedMB} MB RAM from unnecessary background tasks.`,
               killRes.freedMB
             );
-            notify(`Auto-Guard terminated ${killRes.killedCount} unnecessary task(s) (+${killRes.freedMB} MB RAM)`, 'info');
+            notify(`Auto-Guard terminated ${killRes.killedCount} task(s) (+${killRes.freedMB} MB RAM)`, 'info');
           }
         }
       } catch {}
@@ -344,7 +367,7 @@ export default function App() {
     return () => clearInterval(timer);
   }, [autoTaskGuard, autoTaskIntervalSec, addHistory, notify]);
 
-  // Automatic Internet Browsing Data Cleaner Scheduler (C: Drive)
+  // Automatic Internet Browsing Data Cleaner Scheduler
   useEffect(() => {
     if (!autoBrowserClean) return;
     const browserIds = ['firefox_cache', 'edge_cache', 'brave_cache', 'opera_cache', 'chrome_cache', 'wer_crash'];
@@ -353,13 +376,8 @@ export default function App() {
         const res = await window.pulseApi.runCleanup(browserIds);
         setLastAutoBrowserClean(new Date().toISOString());
         if (res.totalFreedMB > 0.1) {
-          addHistory(
-            'Cleanup',
-            'Auto Internet Browsing Data Cleanup',
-            `Automatically cleaned C: drive browser caches and freed ${res.totalFreedMB} MB.`,
-            res.totalFreedMB
-          );
-          notify(`Auto Browser Cleaner freed ${res.totalFreedMB} MB from C: drive`, 'info');
+          addHistory('Cleanup', 'Auto Internet Browsing Data Cleanup', `Automatically freed ${res.totalFreedMB} MB from C: drive.`, res.totalFreedMB);
+          notify(`Auto Browser Cleaner freed ${res.totalFreedMB} MB`, 'info');
           runScanCleanup();
           refreshOverview();
         }
@@ -369,7 +387,69 @@ export default function App() {
     return () => clearInterval(timer);
   }, [autoBrowserClean, autoBrowserIntervalMin, addHistory, notify, runScanCleanup, refreshOverview]);
 
-  // Handlers
+  // Action Handlers
+  const handleCheckUpdates = useCallback(async (openDialog = true) => {
+    if (openDialog) setUpdateDialogOpen(true);
+    setCheckingUpdate(true);
+    setUpdateError(null);
+    try {
+      const info = await window.pulseApi.checkForUpdates();
+      setUpdateInfo(info);
+      if (info.updateAvailable) {
+        notify(`PulseTune v${info.latestVersion} is available on GitHub!`, 'info');
+      }
+    } catch (err: unknown) {
+      setUpdateError((err as Error).message || 'Could not reach GitHub Releases.');
+    } finally {
+      setCheckingUpdate(false);
+    }
+  }, [notify]);
+
+  const handleInstallUpdate = async (asset: UpdateAsset) => {
+    setDownloadingUpdate(true);
+    setUpdateError(null);
+    setUpdateProgress({ stage: 'downloading', percent: 0, downloadedMB: 0, totalMB: asset.sizeMB });
+    try {
+      const res = await window.pulseApi.downloadAndInstallUpdate(asset, updateInfo?.checksumUrl || null);
+      if (res.ok) notify('Update downloaded & verified. Launching installer...', 'success');
+    } catch (err: unknown) {
+      setUpdateError((err as Error).message || 'Update download failed.');
+      setDownloadingUpdate(false);
+    }
+  };
+
+  const handleToggleFocusBoost = async () => {
+    setBusyAction('boost');
+    try {
+      const res = await window.pulseApi.toggleFocusBoost({
+        enable: !focusBoostActive,
+        previousPowerPlanGuid: prevPowerPlanGuid,
+        customTargets,
+        whitelist
+      });
+      if (res.active) {
+        setFocusBoostActive(true);
+        setPrevPowerPlanGuid(res.previousPowerPlanGuid || null);
+        addHistory(
+          'Parameter',
+          'Focus / Game Boost Enabled',
+          `Power Plan: ${res.activePowerPlan} • Killed ${res.killedCount} idle task(s) • Freed ${res.freedRamMB} MB RAM.`,
+          res.freedRamMB
+        );
+        notify(`Focus Boost ON: ${res.activePowerPlan} • +${res.freedRamMB} MB RAM freed`, 'success');
+      } else {
+        setFocusBoostActive(false);
+        addHistory('Parameter', 'Focus / Game Boost Restored', 'Restored previous Windows Power Plan.');
+        notify('Focus Boost turned OFF — previous power plan restored.', 'info');
+      }
+      await Promise.all([refreshOverview(), runScanTasks()]);
+    } catch (err: unknown) {
+      notify(`Focus Boost error: ${(err as Error).message}`, 'error');
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
   const handleCleanIds = async (ids: string[], label: string) => {
     setBusyAction(ids.length === 1 ? ids[0] : 'quick_clean');
     try {
@@ -400,16 +480,8 @@ export default function App() {
         res.dnsFlushed ? 'DNS flushed' : '',
         res.wuOutput ? 'Windows Update cache cleaned' : ''
       ].filter(Boolean).join(' • ');
-      addHistory(
-        'Cleanup',
-        'Hard Cleanup (Deep Force Clean)',
-        `Permanently freed ${res.totalFreedMB} MB across ${res.results.length} targets.${extras ? ' ' + extras : ''}`,
-        res.totalFreedMB
-      );
-      notify(
-        `Hard Cleanup complete: Freed ${res.totalFreedMB} MB storage${res.ramFreedMB > 0 ? ` + ${res.ramFreedMB} MB RAM` : ''}`,
-        'success'
-      );
+      addHistory('Cleanup', 'Hard Cleanup (Deep Force Clean)', `Freed ${res.totalFreedMB} MB.${extras ? ' ' + extras : ''}`, res.totalFreedMB);
+      notify(`Hard Cleanup complete: Freed ${res.totalFreedMB} MB${res.ramFreedMB > 0 ? ` + ${res.ramFreedMB} MB RAM` : ''}`, 'success');
       await Promise.all([runScanCleanup(), refreshOverview(), runScanTasks()]);
     } catch (err: unknown) {
       notify(`Hard Cleanup failed: ${(err as Error).message}`, 'error');
@@ -422,13 +494,8 @@ export default function App() {
     setBusyAction('ram');
     try {
       const res = await window.pulseApi.cleanRam();
-      addHistory(
-        'RAM Boost',
-        'Working Set Memory Clean',
-        `Trimmed ${res.processesTrimmed} processes. Free RAM: ${res.freeBeforeMB} MB → ${res.freeAfterMB} MB.`,
-        res.freedMB
-      );
-      notify(`RAM Boosted: +${res.freedMB} MB freed (${res.processesTrimmed} processes trimmed)`, 'success');
+      addHistory('RAM Boost', 'Working Set Memory Clean', `Trimmed ${res.processesTrimmed} processes (${res.freeBeforeMB} → ${res.freeAfterMB} MB).`, res.freedMB);
+      notify(`RAM Boosted: +${res.freedMB} MB freed`, 'success');
       await refreshOverview();
     } catch (err: unknown) {
       notify(`RAM clean error: ${(err as Error).message}`, 'error');
@@ -469,8 +536,8 @@ export default function App() {
     setBusyAction('timeouts');
     try {
       await window.pulseApi.applyTimeouts(optimize);
-      addHistory('Parameter', optimize ? 'App Timeouts Optimized' : 'App Timeouts Restored', optimize ? 'Hung=2000ms, WaitToKill=3000ms, Hooks=2000ms' : 'Restored Windows default timeouts.');
-      notify(optimize ? 'App hang & shutdown timeouts optimized!' : 'Timeouts restored to Windows defaults.', 'success');
+      addHistory('Parameter', optimize ? 'App Timeouts Optimized' : 'App Timeouts Restored', optimize ? 'Hung=2000ms, WaitToKill=3000ms, Hooks=2000ms' : 'Restored defaults.');
+      notify(optimize ? 'App hang & shutdown timeouts optimized!' : 'Timeouts restored.', 'success');
       await refreshOverview();
     } catch (err: unknown) {
       notify(`Error: ${(err as Error).message}`, 'error');
@@ -483,8 +550,8 @@ export default function App() {
     setBusyAction('tipsAds');
     try {
       await window.pulseApi.toggleTipsAds(disable);
-      addHistory('Parameter', disable ? 'Windows Tips & Explorer Ads Disabled' : 'Windows Tips Restored', 'Updated ContentDeliveryManager & Explorer notifications.');
-      notify(disable ? 'Windows tips & Explorer ads disabled!' : 'Windows tips & suggestions restored.', 'success');
+      addHistory('Parameter', disable ? 'Windows Tips & Explorer Ads Disabled' : 'Windows Tips Restored', 'Updated ContentDeliveryManager & Explorer settings.');
+      notify(disable ? 'Windows tips & Explorer ads disabled!' : 'Windows tips restored.', 'success');
       await refreshOverview();
     } catch (err: unknown) {
       notify(`Error: ${(err as Error).message}`, 'error');
@@ -528,9 +595,7 @@ export default function App() {
       const res = await window.pulseApi.killTasks(pids, whitelist);
       addHistory('Task Killer', label, `Killed ${res.killedCount} process(es).${res.skipped.length ? ' Skipped: ' + res.skipped.join(', ') : ''}`, res.freedMB);
       notify(
-        res.killedCount > 0
-          ? `Terminated ${res.killedCount} task(s) (+${res.freedMB} MB RAM freed)`
-          : res.skipped[0] || 'No tasks terminated',
+        res.killedCount > 0 ? `Terminated ${res.killedCount} task(s) (+${res.freedMB} MB RAM freed)` : res.skipped[0] || 'No tasks terminated',
         res.killedCount > 0 ? 'success' : 'warning'
       );
       await Promise.all([runScanTasks(), refreshOverview()]);
@@ -592,7 +657,7 @@ export default function App() {
       const res = await window.pulseApi.runAdminAction(action, payload);
       setAdminConsole((prev) => prev + '\n' + res.output);
       if (res.requiresAdmin) {
-        notify('Administrator privileges required — click "Restart as Admin" in the top bar.', 'warning');
+        notify('Administrator privileges required — click "Restart as Admin" below.', 'warning');
       } else {
         addHistory('Admin', label, res.output.slice(0, 180));
         notify(`${label} completed!`, res.ok ? 'success' : 'warning');
@@ -608,9 +673,7 @@ export default function App() {
 
   const handleRelaunchAdmin = async () => {
     const res = await window.pulseApi.relaunchAdmin();
-    if (!res.ok) {
-      notify(res.error || 'Elevation canceled by user.', 'warning');
-    }
+    if (!res.ok) notify(res.error || 'Elevation canceled by user.', 'warning');
   };
 
   const handleExportReport = async (format: 'txt' | 'json') => {
@@ -618,10 +681,11 @@ export default function App() {
       format === 'json'
         ? JSON.stringify(
             {
-              application: 'PulseTune v1.4.0',
+              application: 'PulseTune v1.5.0',
               developer: 'Tanym Barakah — NIHAR TECHNOLOGIES',
               exportedAt: new Date().toISOString(),
               system: overview,
+              liveTelemetry: telemetry,
               history
             },
             null,
@@ -629,7 +693,7 @@ export default function App() {
           )
         : [
             '====================================================',
-            'PulseTune v1.4.0 — System Optimization Report',
+            'PulseTune v1.5.0 — System Optimization Report',
             'Developer: Tanym Barakah | NIHAR TECHNOLOGIES',
             `Exported: ${new Date().toLocaleString()}`,
             '====================================================',
@@ -643,42 +707,28 @@ export default function App() {
           ].join('\n');
 
     const res = await window.pulseApi.exportReport(format, content);
-    if (!res.canceled && res.filePath) {
-      notify(`Report saved to ${res.filePath}`, 'success');
-    }
+    if (!res.canceled && res.filePath) notify(`Report saved to ${res.filePath}`, 'success');
   };
 
   return (
     <ThemeProvider theme={theme}>
       <CssBaseline />
       <Box sx={{ display: 'flex', height: '100vh', width: '100vw', overflow: 'hidden', bgcolor: 'background.default' }}>
-        {/* Left Material Navigation Sidebar */}
+        {/* Left Apple-Style Frosted Sidebar (Starts cleanly at Dashboard — no duplicate logo/company header) */}
         <Box
           sx={(t) => ({
-            width: 248,
+            width: 244,
             flexShrink: 0,
             borderRight: `1px solid ${t.palette.divider}`,
-            bgcolor: 'background.paper',
+            bgcolor: isDark ? 'rgba(18, 23, 33, 0.84)' : 'rgba(238, 242, 249, 0.82)',
+            backdropFilter: 'blur(20px)',
             display: 'flex',
             flexDirection: 'column',
-            p: 2
+            px: 1.75,
+            py: 2
           })}
         >
-          <Stack direction="row" spacing={1.5} alignItems="center" sx={{ px: 0.75, pb: 2 }}>
-            <PulseTuneLogo size={38} />
-            <Box>
-              <Typography variant="h6" lineHeight={1.1} fontWeight={800}>
-                PulseTune
-              </Typography>
-              <Typography variant="caption" color="text.secondary" sx={{ fontSize: 10.5, letterSpacing: 0.5 }}>
-                NIHAR TECHNOLOGIES
-              </Typography>
-            </Box>
-          </Stack>
-
-          <Divider sx={{ mb: 1.5 }} />
-
-          <List sx={{ flexGrow: 1, p: 0 }}>
+          <List sx={{ flexGrow: 1, p: 0, overflowY: 'auto' }}>
             {NAV_ITEMS.map((item) => {
               const selected = activeTab === item.id;
               return (
@@ -687,20 +737,36 @@ export default function App() {
                   selected={selected}
                   onClick={() => setActiveTab(item.id)}
                   sx={{
-                    borderRadius: 3,
+                    position: 'relative',
+                    borderRadius: 2.5,
                     mb: 0.5,
-                    py: 1,
+                    py: 0.9,
+                    px: 1.5,
+                    transition: 'all 180ms ease',
+                    '&:hover': {
+                      bgcolor: isDark ? 'rgba(255, 255, 255, 0.045)' : 'rgba(15, 23, 42, 0.04)'
+                    },
                     '&.Mui-selected': {
-                      bgcolor: isDark ? 'rgba(56, 189, 248, 0.16)' : 'rgba(2, 132, 199, 0.11)',
+                      bgcolor: isDark ? 'rgba(10, 132, 255, 0.16)' : 'rgba(0, 122, 255, 0.11)',
                       color: 'primary.main',
-                      '& .MuiListItemIcon-root': { color: 'primary.main' }
+                      '& .MuiListItemIcon-root': { color: 'primary.main' },
+                      '&::before': {
+                        content: '""',
+                        position: 'absolute',
+                        left: 4,
+                        top: '22%',
+                        bottom: '22%',
+                        width: 3,
+                        borderRadius: 99,
+                        bgcolor: 'primary.main'
+                      }
                     }
                   }}
                 >
-                  <ListItemIcon sx={{ minWidth: 34, color: 'text.secondary' }}>{item.icon}</ListItemIcon>
+                  <ListItemIcon sx={{ minWidth: 32, color: 'text.secondary' }}>{item.icon}</ListItemIcon>
                   <ListItemText
                     primary={item.label}
-                    primaryTypographyProps={{ fontSize: 13.5, fontWeight: selected ? 700 : 500 }}
+                    primaryTypographyProps={{ fontSize: 13.25, fontWeight: selected ? 700 : 500 }}
                   />
                 </ListItemButton>
               );
@@ -709,22 +775,35 @@ export default function App() {
 
           <Divider sx={{ my: 1.5 }} />
 
-          <Box sx={{ px: 0.75 }}>
-            <Chip
-              size="small"
-              icon={overview?.isAdmin ? <ShieldCheck size={14} /> : <Lock size={14} />}
-              color={overview?.isAdmin ? 'success' : 'default'}
-              variant="outlined"
-              label={overview?.isAdmin ? 'Administrator Mode' : 'Standard User Mode'}
-              sx={{ width: '100%', justifyContent: 'flex-start', mb: 1 }}
-            />
+          {/* Cleanly Aligned Standard / Administrator Mode Footer */}
+          <Box
+            sx={(t) => ({
+              p: 1.25,
+              borderRadius: 3,
+              border: `1px solid ${t.palette.divider}`,
+              bgcolor: isDark ? 'rgba(255,255,255,0.03)' : 'rgba(255,255,255,0.55)'
+            })}
+          >
+            <Stack direction="row" spacing={1} alignItems="center" justifyContent="center" sx={{ mb: overview?.isAdmin ? 0 : 1 }}>
+              <Box sx={{ color: overview?.isAdmin ? 'success.main' : 'text.secondary', display: 'flex' }}>
+                {overview?.isAdmin ? <ShieldCheck size={16} /> : <User size={15} />}
+              </Box>
+              <Typography
+                variant="caption"
+                fontWeight={700}
+                color={overview?.isAdmin ? 'success.main' : 'text.primary'}
+              >
+                {overview?.isAdmin ? 'Administrator Mode' : 'Standard User Mode'}
+              </Typography>
+            </Stack>
             {!overview?.isAdmin && (
               <Button
                 fullWidth
                 size="small"
-                variant="outlined"
-                startIcon={<Lock size={14} />}
+                variant="contained"
+                startIcon={<Shield size={13.5} />}
                 onClick={handleRelaunchAdmin}
+                sx={{ py: 0.6, fontSize: 12 }}
               >
                 Restart as Admin
               </Button>
@@ -734,85 +813,71 @@ export default function App() {
 
         {/* Main Content Area */}
         <Box sx={{ flexGrow: 1, display: 'flex', flexDirection: 'column', minWidth: 0, height: '100%' }}>
-          {/* Top App Bar */}
+          {/* Frosted Apple-Style Top Bar */}
           <Box
             sx={(t) => ({
-              height: 64,
+              height: 60,
               px: 3,
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'space-between',
               borderBottom: `1px solid ${t.palette.divider}`,
-              bgcolor: 'background.paper',
+              bgcolor: isDark ? 'rgba(18, 23, 33, 0.78)' : 'rgba(241, 245, 251, 0.80)',
+              backdropFilter: 'blur(20px)',
               flexShrink: 0
             })}
           >
-            <Box>
-              <Typography variant="h6" fontWeight={700}>
-                {NAV_ITEMS.find((n) => n.id === activeTab)?.label}
-              </Typography>
-            </Box>
+            <Typography variant="h6" fontWeight={700}>
+              {NAV_ITEMS.find((n) => n.id === activeTab)?.label}
+            </Typography>
 
             <Stack direction="row" spacing={1.25} alignItems="center">
-              {/* Direct GitHub Update Button / Badge */}
-              {updateInfo?.updateAvailable ? (
-                <Button
-                  size="small"
-                  variant="contained"
-                  color="primary"
-                  startIcon={<ArrowUpCircle size={16} />}
-                  onClick={() => setUpdateDialogOpen(true)}
-                >
-                  Update v{updateInfo.latestVersion}
-                </Button>
-              ) : (
-                <Tooltip title="Check for PulseTune Updates on GitHub">
+              {/* Show ONLY a borderless green upward arrow when an update is actually available */}
+              {updateInfo?.updateAvailable && (
+                <Tooltip title={`PulseTune v${updateInfo.latestVersion} update available — click to install`} arrow>
                   <IconButton
-                    onClick={() => handleCheckUpdates(true)}
-                    sx={(t) => ({
-                      border: `1px solid ${t.palette.divider}`,
-                      borderRadius: 2.5
-                    })}
-                    aria-label="Check for Updates"
+                    onClick={() => setUpdateDialogOpen(true)}
+                    size="small"
+                    sx={{
+                      color: isDark ? '#30D158' : '#16A34A',
+                      border: 'none',
+                      bgcolor: 'transparent',
+                      p: 0.75,
+                      transition: 'transform 180ms ease, background-color 180ms ease',
+                      '&:hover': {
+                        bgcolor: isDark ? 'rgba(48, 209, 88, 0.12)' : 'rgba(22, 163, 74, 0.10)',
+                        transform: 'translateY(-1px)'
+                      }
+                    }}
+                    aria-label="Update Available"
                   >
-                    <ArrowUpCircle size={18} />
+                    <ArrowUp size={19} strokeWidth={2.4} />
                   </IconButton>
                 </Tooltip>
               )}
 
-              {/* Adaptive System / Force Light / Force Dark Switcher */}
-              <ToggleButtonGroup
-                size="small"
-                exclusive
+              <AnimatedThemeToggle
                 value={themeMode}
-                onChange={(_e, val) => {
-                  if (val) setThemeMode(val as ThemeMode);
-                }}
-                aria-label="Theme Mode"
-              >
-                <ToggleButton value="system" sx={{ px: 1.25, gap: 0.5, borderRadius: '10px 0 0 10px' }}>
-                  <Monitor size={15} />
-                  <Typography variant="caption" fontWeight={600}>Auto</Typography>
-                </ToggleButton>
-                <ToggleButton value="light" sx={{ px: 1.25, gap: 0.5 }}>
-                  <Sun size={15} />
-                  <Typography variant="caption" fontWeight={600}>Light</Typography>
-                </ToggleButton>
-                <ToggleButton value="dark" sx={{ px: 1.25, gap: 0.5, borderRadius: '0 10px 10px 0' }}>
-                  <Moon size={15} />
-                  <Typography variant="caption" fontWeight={600}>Dark</Typography>
-                </ToggleButton>
-              </ToggleButtonGroup>
+                isDark={isDark}
+                onChange={(mode) => setThemeMode(mode)}
+              />
 
-              {/* Developer Information (i) Button */}
-              <Tooltip title="Developer Information & GPL-3.0 License">
+              {/* Pure borderless Info (i) icon — no box/border placeholder */}
+              <Tooltip title="About PulseTune & License" arrow>
                 <IconButton
-                  color="primary"
                   onClick={() => setInfoOpen(true)}
-                  sx={(t) => ({
-                    border: `1px solid ${t.palette.divider}`,
-                    borderRadius: 2.5
-                  })}
+                  size="small"
+                  sx={{
+                    color: 'text.secondary',
+                    border: 'none',
+                    bgcolor: 'transparent',
+                    p: 0.75,
+                    transition: 'color 180ms ease, background-color 180ms ease',
+                    '&:hover': {
+                      color: 'primary.main',
+                      bgcolor: isDark ? 'rgba(255, 255, 255, 0.06)' : 'rgba(15, 23, 42, 0.05)'
+                    }
+                  }}
                   aria-label="Developer Information"
                 >
                   <Info size={19} />
@@ -821,35 +886,38 @@ export default function App() {
             </Stack>
           </Box>
 
-          {/* Global Activity Progress Bar */}
           {(busyAction || loadingOverview || scanningCleanup || scanningLarge || loadingApps) && (
             <LinearProgress sx={{ height: 3, borderRadius: 0 }} />
           )}
 
-          {/* Scrollable View Body */}
           <Box sx={{ flexGrow: 1, overflowY: 'auto', p: 3 }}>
+            <Box key={activeTab} sx={{ animation: 'ptFadeSlideIn 210ms cubic-bezier(0.22, 1, 0.36, 1)' }}>
             {activeTab === 'dashboard' && (
               <DashboardTab
                 overview={overview}
+                telemetry={telemetry}
                 scan={scan}
                 loadingOverview={loadingOverview}
                 scanning={scanningCleanup}
                 busyAction={busyAction}
                 autoBrowserClean={autoBrowserClean}
                 autoTaskGuard={autoTaskGuard}
-                onRefresh={refreshOverview}
+                focusBoostActive={focusBoostActive}
+                onRefresh={() => {
+                  refreshOverview();
+                  refreshLiveTelemetry();
+                }}
                 onQuickScan={runScanCleanup}
                 onQuickSafeClean={handleQuickSafeClean}
                 onOpenHardCleanup={() => setHardCleanOpen(true)}
+                onToggleFocusBoost={handleToggleFocusBoost}
                 onCleanRam={handleCleanRam}
                 onOptimizeDrive={(letter, mediaType) => {
                   setActiveTab('admin');
-                  handleRunAdminAction('optimize_drive', `Optimize ${letter}: (${mediaType})`, {
-                    drive: letter,
-                    mediaType
-                  });
+                  handleRunAdminAction('optimize_drive', `Optimize ${letter}: (${mediaType})`, { drive: letter, mediaType });
                 }}
                 onGoToTab={setActiveTab}
+                onRelaunchAdmin={handleRelaunchAdmin}
               />
             )}
 
@@ -861,19 +929,28 @@ export default function App() {
                 autoBrowserClean={autoBrowserClean}
                 autoBrowserIntervalMin={autoBrowserIntervalMin}
                 lastAutoBrowserClean={lastAutoBrowserClean}
+                scheduledMaint={scheduledMaint}
+                lastScheduledMaint={lastScheduledMaint}
+                drives={overview?.drives || []}
+                largeFiles={largeFiles}
+                scanningLarge={scanningLarge}
+                onChangeScheduledMaint={(mode) => {
+                  setScheduledMaint(mode);
+                  notify(`Scheduled auto-maintenance set to: ${mode.toUpperCase()}`, 'info');
+                }}
                 onToggleAutoBrowserClean={(en) => {
                   setAutoBrowserClean(en);
-                  notify(
-                    en
-                      ? `Auto Internet Browsing Data Cleaner enabled (every ${autoBrowserIntervalMin}m)`
-                      : 'Auto Browser Cleaner switched to Manual mode',
-                    'info'
-                  );
+                  notify(en ? `Auto Browser Cleaner enabled (every ${autoBrowserIntervalMin}m)` : 'Auto Browser Cleaner paused', 'info');
                 }}
                 onChangeAutoBrowserInterval={setAutoBrowserIntervalMin}
                 onScan={runScanCleanup}
                 onCleanIds={handleCleanIds}
                 onOpenHardCleanup={() => setHardCleanOpen(true)}
+                onScanLarge={handleScanLarge}
+                onDeleteLarge={handleDeleteLarge}
+                onNotify={notify}
+                onLogHistory={(title, details, freedMB) => addHistory('Cleanup', title, details, freedMB)}
+                onRefreshOverview={refreshOverview}
               />
             )}
 
@@ -892,6 +969,9 @@ export default function App() {
                   setActiveTab('admin');
                   handleRunAdminAction('restore_point', 'Create System Restore Point');
                 }}
+                onRelaunchAdmin={handleRelaunchAdmin}
+                onNotify={notify}
+                onLogHistory={(title, details) => addHistory('Parameter', title, details)}
               />
             )}
 
@@ -925,6 +1005,8 @@ export default function App() {
                 }}
                 onRemoveCustomTarget={(name) => setCustomTargets((prev) => prev.filter((x) => x !== name))}
                 onRelaunchAdmin={handleRelaunchAdmin}
+                onNotify={notify}
+                onLogHistory={(title, details) => addHistory('Task Killer', title, details)}
               />
             )}
 
@@ -951,16 +1033,17 @@ export default function App() {
               />
             )}
 
-            {activeTab === 'largefiles' && (
-              <LargeFilesTab
-                drives={overview?.drives || []}
-                files={largeFiles}
-                scanning={scanningLarge}
-                busyAction={busyAction}
-                onScan={handleScanLarge}
-                onDeletePaths={handleDeleteLarge}
+            {activeTab === 'network' && (
+              <NetworkTab
+                telemetry={telemetry}
+                isAdmin={Boolean(overview?.isAdmin)}
+                onRelaunchAdmin={handleRelaunchAdmin}
+                onNotify={notify}
+                onLogHistory={(title, details) => addHistory('Admin', title, details)}
               />
             )}
+
+            {activeTab === 'hardware' && <HardwareTab telemetry={telemetry} />}
 
             {activeTab === 'admin' && (
               <AdminTab
@@ -968,6 +1051,12 @@ export default function App() {
                 drives={overview?.drives || []}
                 busyAction={busyAction}
                 consoleLog={adminConsole}
+                minimizeToTray={minimizeToTray}
+                onToggleMinimizeToTray={(en) => {
+                  setMinimizeToTray(en);
+                  notify(en ? 'Minimize to System Tray enabled' : 'App will quit completely when closing window', 'info');
+                }}
+                onQuitApp={() => window.pulseApi.quitApp()}
                 onRelaunchAdmin={handleRelaunchAdmin}
                 onRunAdminAction={handleRunAdminAction}
               />
@@ -984,11 +1073,19 @@ export default function App() {
                 }}
               />
             )}
+            </Box>
           </Box>
         </Box>
       </Box>
 
-      <DeveloperInfoDialog open={infoOpen} onClose={() => setInfoOpen(false)} />
+      <DeveloperInfoDialog
+        open={infoOpen}
+        onClose={() => setInfoOpen(false)}
+        onCheckUpdates={() => {
+          setInfoOpen(false);
+          handleCheckUpdates(true);
+        }}
+      />
 
       <UpdateDialog
         open={updateDialogOpen}

@@ -12,14 +12,18 @@ import {
 } from '@mui/material';
 import {
   Shield,
-  Lock,
+  ShieldCheck,
+  User,
   Wifi,
   DownloadCloud,
   HardDrive,
   Wrench,
-  BookmarkCheck,
-  Terminal
+  ArchiveRestore,
+  Terminal,
+  PanelBottomClose,
+  Power
 } from 'lucide-react';
+import { Switch, FormControlLabel } from '@mui/material';
 import { DriveInfo } from '../types';
 
 interface Props {
@@ -27,6 +31,9 @@ interface Props {
   drives: DriveInfo[];
   busyAction: string | null;
   consoleLog: string;
+  minimizeToTray: boolean;
+  onToggleMinimizeToTray: (enabled: boolean) => void;
+  onQuitApp: () => void;
   onRelaunchAdmin: () => void;
   onRunAdminAction: (action: string, label: string, payload?: Record<string, unknown>) => void;
 }
@@ -36,6 +43,9 @@ export const AdminTab: React.FC<Props> = ({
   drives,
   busyAction,
   consoleLog,
+  minimizeToTray,
+  onToggleMinimizeToTray,
+  onQuitApp,
   onRelaunchAdmin,
   onRunAdminAction
 }) => {
@@ -43,12 +53,12 @@ export const AdminTab: React.FC<Props> = ({
     <Stack spacing={2.5}>
       <Alert
         severity={isAdmin ? 'success' : 'warning'}
-        icon={isAdmin ? <Shield size={20} /> : <Lock size={20} />}
+        icon={isAdmin ? <ShieldCheck size={20} /> : <User size={20} />}
         sx={{ borderRadius: 3 }}
         action={
           !isAdmin ? (
-            <Button variant="contained" color="warning" size="small" startIcon={<Lock size={14} />} onClick={onRelaunchAdmin}>
-              Restart as Administrator (UAC)
+            <Button variant="contained" color="primary" size="small" startIcon={<Shield size={14} />} onClick={onRelaunchAdmin}>
+              Restart as Administrator
             </Button>
           ) : undefined
         }
@@ -134,7 +144,7 @@ export const AdminTab: React.FC<Props> = ({
           <Card sx={{ height: '100%' }}>
             <CardContent sx={{ p: 2.5 }}>
               <Stack direction="row" spacing={1.25} alignItems="center" sx={{ mb: 1 }}>
-                <BookmarkCheck size={20} />
+                <ArchiveRestore size={20} />
                 <Typography variant="subtitle1" fontWeight={700}>Create Windows Restore Point</Typography>
               </Stack>
               <Typography variant="caption" color="text.secondary" display="block" sx={{ mb: 2 }}>
@@ -181,6 +191,32 @@ export const AdminTab: React.FC<Props> = ({
         </CardContent>
       </Card>
 
+      {/* System Tray & Background Settings */}
+      <Card>
+        <CardContent sx={{ p: 2.5 }}>
+          <Stack direction={{ xs: 'column', sm: 'row' }} justifyContent="space-between" alignItems={{ xs: 'flex-start', sm: 'center' }} spacing={2}>
+            <Stack direction="row" spacing={1.25} alignItems="center">
+              <PanelBottomClose size={20} />
+              <Box>
+                <Typography variant="subtitle1" fontWeight={700}>System Tray & Background Mode</Typography>
+                <Typography variant="caption" color="text.secondary">
+                  Keep Auto Task Killer, Auto Browser Cleaner & Update Notifier running quietly in the Windows System Tray when closing the window
+                </Typography>
+              </Box>
+            </Stack>
+            <Stack direction="row" spacing={1.5} alignItems="center">
+              <FormControlLabel
+                control={<Switch checked={minimizeToTray} onChange={(e) => onToggleMinimizeToTray(e.target.checked)} />}
+                label={<Typography variant="body2" fontWeight={600}>Minimize to Tray</Typography>}
+              />
+              <Button size="small" variant="outlined" color="error" startIcon={<Power size={14} />} onClick={onQuitApp}>
+                Quit App
+              </Button>
+            </Stack>
+          </Stack>
+        </CardContent>
+      </Card>
+
       {/* Console Output */}
       <Card>
         <CardContent sx={{ p: 2.5 }}>
@@ -191,22 +227,26 @@ export const AdminTab: React.FC<Props> = ({
             </Stack>
             {busyAction && <Chip size="small" color="primary" label={`Running: ${busyAction}`} />}
           </Stack>
+          {/* Theme-Aware Maintenance Output Log Panel */}
           <Box
             component="pre"
             sx={(theme) => ({
               m: 0,
               p: 2,
               borderRadius: '8px',
-              border: `1px solid ${theme.palette.mode === 'dark' ? 'rgba(148, 163, 184, 0.18)' : 'rgba(15, 23, 42, 0.15)'}`,
+              border: `1px solid ${theme.palette.mode === 'dark' ? 'rgba(255, 255, 255, 0.08)' : 'rgba(15, 23, 42, 0.10)'}`,
               minHeight: 140,
               maxHeight: 260,
               overflow: 'auto',
               fontFamily: 'Consolas, "Cascadia Mono", monospace',
               fontSize: 12.5,
-              lineHeight: 1.55,
+              lineHeight: 1.6,
               whiteSpace: 'pre-wrap',
-              bgcolor: theme.palette.mode === 'dark' ? '#070b14' : '#0f172a',
-              color: '#e2e8f0'
+              bgcolor: theme.palette.mode === 'dark' ? '#090D16' : '#EDF1F7',
+              color: theme.palette.mode === 'dark' ? '#E2E8F0' : '#1E293B',
+              boxShadow: theme.palette.mode === 'dark'
+                ? 'inset 0 1px 4px rgba(0,0,0,0.45)'
+                : 'inset 0 1px 3px rgba(15,23,42,0.06)'
             })}
           >
             {consoleLog || 'Ready. Select any system maintenance action above to inspect live output.'}
