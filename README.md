@@ -106,9 +106,8 @@ Grab the latest verified release from **[GitHub Releases (v1.5.0)](https://githu
 | **Portable (`.exe`)** | Zero-install — run immediately from any drive or USB | [PulseTune-1.5.0-Portable.exe](https://github.com/tanymbarakah/pulsetune/releases/download/v1.5.0/PulseTune-1.5.0-Portable.exe) |
 | **Windows Installer (`.msi`)** | Full Windows installation with Start Menu & Desktop shortcuts | [PulseTune-1.5.0-Setup.msi](https://github.com/tanymbarakah/pulsetune/releases/download/v1.5.0/PulseTune-1.5.0-Setup.msi) |
 | **Microsoft Store Package (`.msix`)** | Modern MSIX / Microsoft Store packaging | [PulseTune-1.5.0-Store.msix](https://github.com/tanymbarakah/pulsetune/releases/download/v1.5.0/PulseTune-1.5.0-Store.msix) |
-| **Checksums** | SHA-256 integrity verification for all release binaries | [SHA256SUMS.txt](https://github.com/tanymbarakah/pulsetune/releases/download/v1.5.0/SHA256SUMS.txt) |
 
-> **Note on Windows SmartScreen:** PulseTune is an independent open-source GPL-3.0 release. If Windows SmartScreen prompts on first launch after downloading from GitHub, verify the file hash against `SHA256SUMS.txt`, then click **More info → Run anyway**.
+> **Note on Windows SmartScreen:** PulseTune is an independent open-source GPL-3.0 release. If Windows SmartScreen prompts on first launch after downloading from GitHub, click **More info → Run anyway**.
 
 ---
 
